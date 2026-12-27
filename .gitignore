@@ -1,0 +1,15 @@
+# Build output
+/family_maker
+/build/
+.blood/
+
+# Screenshots, films, and review captures
+/shots/
+/review/
+*.png
+*.y4m
+*.mp4
+
+# Save files
+save.txt
+*.sav

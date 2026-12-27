@@ -1,0 +1,764 @@
+/// Core types, room layout constants, 4-house neighborhood, Home/School/Park/Street scenes, car & bus, particles, and sounds.
+namespace family_maker
+
+pub const W: f32 = 1280.0
+pub const H: f32 = 720.0
+
+// Cutaway building geometry (shared by the Home houses & Schoolhouse)
+pub const HOUSE_X: f32 = 64.0
+pub const HOUSE_W: f32 = 740.0
+pub const HOUSE_RIGHT: f32 = 804.0
+pub const FLOOR2_Y: f32 = 380.0
+pub const FLOOR1_Y: f32 = 572.0
+pub const YARD_Y: f32 = 588.0
+pub const CURB_Y: f32 = 626.0
+pub const ROAD_Y: f32 = 674.0
+
+// Central stairwell x-range
+pub const STAIR_X0: f32 = 392.0
+pub const STAIR_X1: f32 = 476.0
+
+// Sky sun/moon center
+pub const SUN_X: f32 = 1136.0
+pub const SUN_Y: f32 = 136.0
+pub const SUN_R: f32 = 40.0
+
+// Top icon bar buttons (8 permanent buttons at top-right; 9th Math Sheet button to left when at School)
+pub const BTN_Y: f32 = 16.0
+pub const BTN_SIZE: f32 = 52.0
+pub const BTN_GAP: f32 = 10.0
+pub const BTN_X0: f32 = 774.0
+pub const MATH_BTN_X: f32 = 712.0
+
+// Classroom clickable chalkboard bounds
+pub const CHALK_X: f32 = 96.0
+pub const CHALK_Y: f32 = 406.0
+pub const CHALK_W: f32 = 162.0
+pub const CHALK_H: f32 = 76.0
+
+// Family Car & Puppy Dog Bowl anchors
+pub const CAR_PARK_X: f32 = 1044.0
+pub const SCHOOL_CAR_X: f32 = 1096.0
+pub const DOG_BOWL_X: f32 = 842.0
+pub const DOG_BOWL_Y: f32 = YARD_Y
+
+pub const MAX_FAMILY: u64 = 9
+
+@derive(Copy)
+pub enum Scene { Home, School, Park, Street }
+
+@derive(Copy)
+pub enum Backdrop { Suburb, City, Farm }
+
+@derive(Copy)
+pub enum Spot {
+    None,
+    // Home spots
+    MasterBedL, MasterBedR, Crib, BunkBot, BunkTop,
+    Bath,
+    Kitchen1, Kitchen2, Kitchen3,
+    Sofa, Rug, DogBowl, Yard,
+    // School spots
+    TeacherDesk, Desk1, Desk2, Desk3,
+    Easel, Lunch1, Lunch2,
+    Beanbag1, Beanbag2,
+    Piano, Science,
+    Slide, Swing, SchoolYard,
+    // Park spots
+    Picnic1, Picnic2, Picnic3, Picnic4,
+    ParkBench1, ParkBench2,
+    DuckPond, IceCream,
+    TreeSwing, TreeSlide, ParkLawn,
+    // Shared vehicles
+    Bus, Car,
+}
+
+@derive(Copy)
+pub enum Want {
+    None,
+    // Home & general wants
+    Snack, Sleep, Bath, School, Play, Pet, Bone,
+    // School wants
+    Study, Art, Music, Recess, HomeBus,
+}
+
+@derive(Copy)
+pub enum Age { Adult, BigKid, LittleKid, Baby }
+
+@derive(Copy)
+pub enum HairStyle { Bob, Pigtails, Curls, Short }
+
+@derive(Copy)
+pub enum Accessory { None, Bow, Backpack, Glasses, Crown }
+
+@derive(Copy)
+pub enum BusState { Away, Arriving, Waiting, Leaving, Returning }
+
+@derive(Copy)
+pub enum CarState { Parked, DrivingOut, Arriving }
+
+@derive(Copy)
+pub enum ParticleKind { Heart, Star, Bubble, Zzz, Smoke, Note, Bone, Paw }
+
+pub fn is_home_scene(s: Scene) -> bool {
+    match s { .Home => true, _ => false }
+}
+
+pub fn is_school_scene(s: Scene) -> bool {
+    match s { .School => true, _ => false }
+}
+
+pub fn is_park_scene(s: Scene) -> bool {
+    match s { .Park => true, _ => false }
+}
+
+pub fn is_street_scene(s: Scene) -> bool {
+    match s { .Street => true, _ => false }
+}
+
+pub fn scene_eq(a: Scene, b: Scene) -> bool {
+    match a {
+        .Home   => is_home_scene(b)
+        .School => is_school_scene(b)
+        .Park   => is_park_scene(b)
+        .Street => is_street_scene(b)
+    }
+}
+
+pub fn backdrop_index(bg: Backdrop) -> u32 {
+    match bg { .Suburb => 0, .City => 1, .Farm => 2 }
+}
+
+pub fn backdrop_from_index(i: u32) -> Backdrop {
+    match i % 3 { 0 => .Suburb, 1 => .City, _ => .Farm }
+}
+
+pub fn spot_eq(a: Spot, b: Spot) -> bool {
+    spot_id(a) == spot_id(b)
+}
+
+pub fn spot_id(s: Spot) -> u32 {
+    match s {
+        .None => 0
+        .MasterBedL => 1, .MasterBedR => 2, .Crib => 3, .BunkBot => 4, .BunkTop => 5
+        .Bath => 6
+        .Kitchen1 => 7, .Kitchen2 => 8, .Kitchen3 => 9
+        .Sofa => 10, .Rug => 11, .DogBowl => 12, .Yard => 13
+        .TeacherDesk => 14, .Desk1 => 15, .Desk2 => 16, .Desk3 => 17
+        .Easel => 18, .Lunch1 => 19, .Lunch2 => 20
+        .Beanbag1 => 21, .Beanbag2 => 22
+        .Piano => 23, .Science => 24
+        .Slide => 25, .Swing => 26, .SchoolYard => 27
+        .Picnic1 => 28, .Picnic2 => 29, .Picnic3 => 30, .Picnic4 => 31
+        .ParkBench1 => 32, .ParkBench2 => 33
+        .DuckPond => 34, .IceCream => 35
+        .TreeSwing => 36, .TreeSlide => 37, .ParkLawn => 38
+        .Bus => 39, .Car => 40
+    }
+}
+
+pub fn spot_pos(s: Spot) -> (f32, f32, u32) {
+    match s {
+        // Home
+        .MasterBedL => (124.0, FLOOR2_Y, 2)
+        .MasterBedR => (178.0, FLOOR2_Y, 2)
+        .Crib       => (244.0, FLOOR2_Y, 2)
+        .BunkBot    => (344.0, FLOOR2_Y, 2)
+        .BunkTop    => (344.0, 312.0, 2)
+        .Bath       => (568.0, FLOOR2_Y, 2)
+        .Kitchen1   => (254.0, FLOOR1_Y, 1)
+        .Kitchen2   => (306.0, FLOOR1_Y, 1)
+        .Kitchen3   => (358.0, FLOOR1_Y, 1)
+        .Sofa       => (570.0, FLOOR1_Y, 1)
+        .Rug        => (694.0, FLOOR1_Y, 1)
+        .DogBowl    => (DOG_BOWL_X, DOG_BOWL_Y, 0)
+        .Yard       => (926.0, YARD_Y, 0)
+        // School
+        .TeacherDesk => (126.0, FLOOR1_Y, 1)
+        .Desk1       => (210.0, FLOOR1_Y, 1)
+        .Desk2       => (282.0, FLOOR1_Y, 1)
+        .Desk3       => (354.0, FLOOR1_Y, 1)
+        .Easel       => (544.0, FLOOR1_Y, 1)
+        .Lunch1      => (646.0, FLOOR1_Y, 1)
+        .Lunch2      => (720.0, FLOOR1_Y, 1)
+        .Beanbag1    => (182.0, FLOOR2_Y, 2)
+        .Beanbag2    => (278.0, FLOOR2_Y, 2)
+        .Piano       => (564.0, FLOOR2_Y, 2)
+        .Science     => (706.0, FLOOR2_Y, 2)
+        .Slide       => (936.0, YARD_Y, 0)
+        .Swing       => (1126.0, YARD_Y, 0)
+        .SchoolYard  => (1026.0, YARD_Y, 0)
+        // Sunny Park
+        .TreeSlide   => (128.0, 566.0, 0)
+        .TreeSwing   => (238.0, 530.0, 0)
+        .Picnic1     => (398.0, 570.0, 0)
+        .Picnic2     => (456.0, 570.0, 0)
+        .Picnic3     => (514.0, 570.0, 0)
+        .Picnic4     => (572.0, 570.0, 0)
+        .ParkBench1  => (686.0, 538.0, 0)
+        .ParkBench2  => (742.0, 538.0, 0)
+        .DuckPond    => (748.0, 582.0, 0)
+        .IceCream    => (976.0, 558.0, 0)
+        .ParkLawn    => (1192.0, 536.0, 0)
+        // Shared Vehicles
+        .Bus         => (924.0, CURB_Y + 6.0, 0)
+        .Car         => (CAR_PARK_X + 82.0, YARD_Y + 6.0, 0)
+        .None        => (570.0, FLOOR1_Y, 1)
+    }
+}
+
+pub fn spot_pos_for_world(w: World, s: Spot) -> (f32, f32, u32) {
+    match s {
+        .Car => {
+            (w.car.x + 82.0, car_ground_y_for(w.scene), 0)
+        }
+        _ => spot_pos(s)
+    }
+}
+
+pub fn spot_floor_y(floor: u32) -> f32 {
+    if floor == 2 { FLOOR2_Y } else if floor == 1 { FLOOR1_Y } else { YARD_Y }
+}
+
+pub fn is_bed_spot(s: Spot) -> bool {
+    match s {
+        .MasterBedL | .MasterBedR | .Crib | .BunkBot | .BunkTop => true
+        _ => false
+    }
+}
+
+pub fn is_kitchen_spot(s: Spot) -> bool {
+    match s {
+        .Kitchen1 | .Kitchen2 | .Kitchen3 => true
+        _ => false
+    }
+}
+
+pub fn is_student_desk_spot(s: Spot) -> bool {
+    match s {
+        .Desk1 | .Desk2 | .Desk3 => true
+        _ => false
+    }
+}
+
+pub fn is_lunch_spot(s: Spot) -> bool {
+    match s {
+        .Lunch1 | .Lunch2 => true
+        _ => false
+    }
+}
+
+pub fn is_picnic_spot(s: Spot) -> bool {
+    match s {
+        .Picnic1 | .Picnic2 | .Picnic3 | .Picnic4 => true
+        _ => false
+    }
+}
+
+pub fn is_park_bench_spot(s: Spot) -> bool {
+    match s {
+        .ParkBench1 | .ParkBench2 => true
+        _ => false
+    }
+}
+
+pub fn age_scale(age: Age) -> f32 {
+    match age {
+        .Adult     => 1.00
+        .BigKid    => 0.78
+        .LittleKid => 0.65
+        .Baby      => 0.52
+    }
+}
+
+pub fn age_index(age: Age) -> u32 {
+    match age { .Adult => 0, .BigKid => 1, .LittleKid => 2, .Baby => 3 }
+}
+
+pub fn age_from_index(i: u32) -> Age {
+    match i % 4 { 0 => .Adult, 1 => .BigKid, 2 => .LittleKid, _ => .Baby }
+}
+
+pub fn hair_index(h: HairStyle) -> u32 {
+    match h { .Bob => 0, .Pigtails => 1, .Curls => 2, .Short => 3 }
+}
+
+pub fn hair_from_index(i: u32) -> HairStyle {
+    match i % 4 { 0 => .Bob, 1 => .Pigtails, 2 => .Curls, _ => .Short }
+}
+
+pub fn acc_index(a: Accessory) -> u32 {
+    match a { .None => 0, .Bow => 1, .Backpack => 2, .Glasses => 3, .Crown => 4 }
+}
+
+pub fn acc_from_index(i: u32) -> Accessory {
+    match i % 5 { 0 => .None, 1 => .Bow, 2 => .Backpack, 3 => .Glasses, _ => .Crown }
+}
+
+@derive(Copy)
+pub struct Person {
+    is_pet: bool
+    is_boy: bool
+    pet_kind: u32
+    home_house: u32
+    loc_house: u32
+    name_bytes: [u8; 16]
+    name_len: u32
+    age: Age
+    hair_style: HairStyle
+    hair_col: u32
+    skin_col: u32
+    outfit_col: u32
+    accessory: Accessory
+
+    loc: Scene
+    x: f32
+    y: f32
+    floor: u32
+    facing: f32
+    anim: f32
+    blink_timer: f32
+
+    spot: Spot
+    moving: bool
+
+    held: bool
+    sway: f32
+    in_bus: bool
+    in_car: bool
+
+    want: Want
+    want_timer: f32
+    auto_fill_timer: f32
+    happy_timer: f32
+    bubble_timer: f32
+    social_cd: f32
+}
+
+/// Per-house metadata only. Every person & pet lives exactly once in the global roster.
+@derive(Copy)
+pub struct HouseMeta {
+    palette_idx: u32
+    backdrop: Backdrop
+}
+
+@derive(Copy)
+pub struct Bus {
+    state: BusState
+    x: f32
+    honked: bool
+    flash: f32
+    wheel_rot: f32
+    dest: Scene
+    dest_house: u32
+    at_scene: Scene
+    at_house: u32
+}
+
+@derive(Copy)
+pub struct FamilyCar {
+    state: CarState
+    x: f32
+    wheel_rot: f32
+    dest: Scene
+    dest_house: u32
+    at_scene: Scene
+    at_house: u32
+}
+
+@derive(Copy)
+pub struct Particle {
+    kind: ParticleKind
+    x: f32
+    y: f32
+    vx: f32
+    vy: f32
+    life: f32
+    max_life: f32
+    size: f32
+    col_idx: u32
+}
+
+@derive(Copy)
+pub struct MathGame {
+    open: bool
+    problem_idx: u32
+    a: u32
+    b: u32
+    is_sub: bool
+    answer: u32
+    c0: u32
+    c1: u32
+    c2: u32
+    sheet_stars: u32
+    wrong_btn: i32
+    wrong_timer: f32
+    celebrate_timer: f32
+}
+
+@derive(Copy)
+pub struct Sfx {
+    chime: b2d.Sound
+    giggle: b2d.Sound
+    splash: b2d.Sound
+    honk: b2d.Sound
+    pickup: b2d.Sound
+    drop: b2d.Sound
+    pop: b2d.Sound
+    swap: b2d.Sound
+    boop: b2d.Sound
+}
+
+pub fn make_sounds(mut g: b2d.Game) -> Sfx needs { b2d.Host } {
+    Sfx {
+        chime:  make_tone(mut g, Tone { from: 660.0, to: 990.0, long: 0.28, hard: 0.10, noise: 0.0, volume: 0.34 })
+        giggle: make_tone(mut g, Tone { from: 540.0, to: 820.0, long: 0.18, hard: 0.18, noise: 0.0, volume: 0.28 })
+        splash: make_tone(mut g, Tone { from: 320.0, to: 680.0, long: 0.24, hard: 0.05, noise: 0.55, volume: 0.26 })
+        honk:   make_tone(mut g, Tone { from: 310.0, to: 295.0, long: 0.34, hard: 0.55, noise: 0.05, volume: 0.36 })
+        pickup: make_tone(mut g, Tone { from: 420.0, to: 620.0, long: 0.11, hard: 0.12, noise: 0.0, volume: 0.24 })
+        drop:   make_tone(mut g, Tone { from: 520.0, to: 360.0, long: 0.12, hard: 0.15, noise: 0.0, volume: 0.24 })
+        pop:    make_tone(mut g, Tone { from: 760.0, to: 1040.0, long: 0.09, hard: 0.08, noise: 0.0, volume: 0.22 })
+        swap:   make_tone(mut g, Tone { from: 480.0, to: 720.0, long: 0.16, hard: 0.15, noise: 0.0, volume: 0.26 })
+        boop:   make_tone(mut g, Tone { from: 310.0, to: 240.0, long: 0.16, hard: 0.06, noise: 0.0, volume: 0.22 })
+    }
+}
+
+pub struct World {
+    scene_mode: str
+    scene: Scene
+    time: f32
+    frame: u32
+
+    palette_idx: u32
+    backdrop: Backdrop
+    night: bool
+    night_t: f32
+
+    hearts: u32
+    heart_pulse: f32
+    stars: u32
+    star_pulse: f32
+
+    active_house: u32
+    hover_house: i32
+    houses: [HouseMeta; 4]
+
+    people: Vec<Person>
+    bus: Bus
+    car: FamilyCar
+    particles: Vec<Particle>
+    math: MathGame
+
+    held_idx: i32
+    drag_start_x: f32
+    drag_start_y: f32
+    drag_orig_spot: Spot
+    drag_orig_x: f32
+    drag_orig_y: f32
+    drag_orig_floor: u32
+    drag_moved: bool
+    hover_spot: Spot
+
+    maker_open: bool
+    maker_idx: u32
+    editing_name: bool
+    hover_person: i32
+    social_timer: f32
+
+    save_on: bool
+    save_cd: f32
+    saved_state: str
+
+    smoke_timer: f32
+    last_mx: f32
+
+    // Family Car destination picker + pull-out Character Tray
+    car_picker_open: bool
+    tray_open: bool
+    tray_t: f32
+    tray_house: u32
+    held_from_tray: bool
+    selftest_lines: Vec<str>
+}
+
+
+pub const MAX_NAME_LEN: u32 = 12
+
+pub fn person_name(p: Person) -> str {
+    let n = std.num.min(p.name_len, MAX_NAME_LEN).to_u64()
+    if n == 0 { return "Friend" }
+    std.text.from_utf8_lossy(p.name_bytes[0..n])
+}
+
+pub fn set_person_name(mut p: Person, raw: str) {
+    let buf: [u8; 16] = [0; 16]
+    let out: u64 = 0
+    for i in 0..raw.len() {
+        if out >= MAX_NAME_LEN.to_u64() { break }
+        let b = raw.byte(i)
+        // Printable ASCII, excluding save delimiters '=' and ','
+        if b >= 32 && b <= 126 && b != 61 && b != 44 {
+            buf[out] = b
+            out += 1
+        }
+    }
+    p.name_bytes = buf
+    p.name_len = out.to_u32()
+}
+
+pub fn girl_name(i: u32) -> str {
+    match i % 16 {
+        0 => "Mia", 1 => "Lily", 2 => "Chloe", 3 => "Zoe",
+        4 => "Emma", 5 => "Ruby", 6 => "Maya", 7 => "Ella",
+        8 => "Aria", 9 => "Nora", 10 => "Luna", 11 => "Ivy",
+        12 => "Sadie", 13 => "Hazel", 14 => "Clara", _ => "Sophie",
+    }
+}
+
+pub fn boy_name(i: u32) -> str {
+    match i % 16 {
+        0 => "Leo", 1 => "Max", 2 => "Sam", 3 => "Owen",
+        4 => "Finn", 5 => "Jack", 6 => "Milo", 7 => "Noah",
+        8 => "Liam", 9 => "Eli", 10 => "Theo", 11 => "Cole",
+        12 => "Henry", 13 => "Jude", 14 => "Ezra", _ => "Luke",
+    }
+}
+
+pub fn pet_name(i: u32) -> str {
+    match i % 16 {
+        0 => "Biscuit", 1 => "Mochi", 2 => "Sunny", 3 => "Bella",
+        4 => "Coco", 5 => "Daisy", 6 => "Waffles", 7 => "Peanut",
+        8 => "Poppy", 9 => "Pepper", 10 => "Mittens", 11 => "Clover",
+        12 => "Maple", 13 => "Oreo", 14 => "Noodle", _ => "Peaches",
+    }
+}
+
+pub fn pick_name_from_table(is_pet: bool, is_boy: bool, idx: u32) -> str {
+    if is_pet { pet_name(idx) }
+    else if is_boy { boy_name(idx) }
+    else { girl_name(idx) }
+}
+
+pub fn pick_fresh_name(w: World, is_pet: bool, is_boy: bool, seed: u32, ignore_idx: i32) -> str {
+    for off in 0..16u32 {
+        let cand = pick_name_from_table(is_pet, is_boy, seed + off)
+        let taken = false
+        for i in 0..w.people.len() {
+            if i.to_i32() == ignore_idx { continue }
+            let p = w.people[i]
+            if person_name(p) == cand {
+                taken = true
+                break
+            }
+        }
+        if !taken { return cand }
+    }
+    pick_name_from_table(is_pet, is_boy, seed)
+}
+
+pub fn make_person(
+    is_pet: bool, is_boy: bool, age: Age, hair_style: HairStyle,
+    hair_col: u32, skin_col: u32, outfit_col: u32, accessory: Accessory,
+    spot: Spot, x: f32, y: f32, floor: u32, want: Want
+) -> Person {
+    let p = Person {
+        is_pet, is_boy, pet_kind: 0, home_house: 0, loc_house: 0,
+        name_bytes: [0; 16], name_len: 0,
+        age, hair_style, hair_col, skin_col, outfit_col, accessory,
+        loc: .Home,
+        x, y, floor, facing: 1.0, anim: 0.0, blink_timer: 2.5,
+        spot,
+        moving: false,
+        held: false, sway: 0.0, in_bus: false, in_car: false,
+        want, want_timer: 38.0, auto_fill_timer: 0.0, happy_timer: 0.0, bubble_timer: 0.4, social_cd: 0.0,
+    }
+    set_person_name(mut p, pick_name_from_table(is_pet, is_boy, hair_col + outfit_col))
+    p
+}
+
+pub fn make_named_person(
+    name: str, is_pet: bool, is_boy: bool, pet_kind: u32, age: Age, hair_style: HairStyle,
+    hair_col: u32, skin_col: u32, outfit_col: u32, accessory: Accessory,
+    spot: Spot, x: f32, y: f32, floor: u32, want: Want
+) -> Person {
+    let p = make_person(is_pet, is_boy, age, hair_style, hair_col, skin_col, outfit_col, accessory, spot, x, y, floor, want)
+    p.pet_kind = pet_kind % 2
+    set_person_name(mut p, name)
+    p
+}
+
+pub fn blank_person() -> Person {
+    make_person(false, false, .Adult, .Bob, 0, 0, 0, .None, .Kitchen1, 254.0, FLOOR1_Y, 1, .None)
+}
+
+pub fn default_house_meta() -> [HouseMeta; 4] {
+    [
+        HouseMeta { palette_idx: 0, backdrop: .Suburb },
+        HouseMeta { palette_idx: 1, backdrop: .Farm },
+        HouseMeta { palette_idx: 2, backdrop: .City },
+        HouseMeta { palette_idx: 3, backdrop: .Suburb },
+    ]
+}
+
+fn adopt(p: Person, house: u32) -> Person {
+    let q = p
+    q.home_house = house
+    q.loc = .Home
+    q.loc_house = house
+    q
+}
+
+/// Fresh town roster: every family starts at its own home (loc = .Home, loc_house = home_house).
+pub fn default_people() -> Vec<Person> {
+    let people: Vec<Person> = Vec.with_capacity(40)
+
+    // House 0: Peachy Cottage (Suburb) — classic family (6 humans + Biscuit the Puppy + Mochi the Kitty)
+    people.push(adopt(make_named_person("Clara", false, false, 0, .Adult, .Bob, 1, 1, 0, .None, .Kitchen1, 254.0, FLOOR1_Y, 1, .None), 0))
+    people.push(adopt(make_named_person("Henry", false, true, 0, .Adult, .Bob, 0, 2, 4, .Glasses, .Kitchen2, 306.0, FLOOR1_Y, 1, .None), 0))
+    people.push(adopt(make_named_person("Mia", false, false, 0, .BigKid, .Pigtails, 2, 1, 1, .Backpack, .Kitchen3, 358.0, FLOOR1_Y, 1, .None), 0))
+    people.push(adopt(make_named_person("Leo", false, true, 0, .BigKid, .Pigtails, 3, 0, 3, .Backpack, .Sofa, 570.0, FLOOR1_Y, 1, .None), 0))
+    people.push(adopt(make_named_person("Lily", false, false, 0, .LittleKid, .Curls, 0, 2, 2, .Bow, .Rug, 694.0, FLOOR1_Y, 1, .None), 0))
+    people.push(adopt(make_named_person("Sam", false, true, 0, .Baby, .Curls, 1, 1, 5, .None, .Crib, 244.0, FLOOR2_Y, 2, .None), 0))
+    people.push(adopt(make_named_person("Biscuit", true, false, 0, .Baby, .Short, 0, 0, 0, .None, .DogBowl, DOG_BOWL_X, DOG_BOWL_Y, 0, .None), 0))
+    people.push(adopt(make_named_person("Mochi", true, false, 1, .Baby, .Short, 4, 0, 2, .Bow, .Yard, 926.0, YARD_Y, 0, .None), 0))
+
+    // House 1: Mint Farmhouse (Farm) — cozy farm family (4 humans + Sunny the Puppy)
+    people.push(adopt(make_named_person("Nora", false, false, 0, .Adult, .Curls, 3, 0, 1, .None, .Kitchen1, 254.0, FLOOR1_Y, 1, .None), 1))
+    people.push(adopt(make_named_person("Jack", false, true, 0, .Adult, .Short, 2, 1, 0, .None, .Kitchen2, 306.0, FLOOR1_Y, 1, .None), 1))
+    people.push(adopt(make_named_person("Owen", false, true, 0, .BigKid, .Short, 1, 1, 4, .Backpack, .Sofa, 570.0, FLOOR1_Y, 1, .None), 1))
+    people.push(adopt(make_named_person("Ruby", false, false, 0, .LittleKid, .Pigtails, 2, 0, 3, .Bow, .Rug, 694.0, FLOOR1_Y, 1, .None), 1))
+    people.push(adopt(make_named_person("Sunny", true, false, 0, .Baby, .Short, 1, 0, 4, .None, .DogBowl, DOG_BOWL_X, DOG_BOWL_Y, 0, .None), 1))
+
+    // House 2: Lavender Townhouse (City) — stylish city family (3 humans + Mittens the Kitty)
+    people.push(adopt(make_named_person("Emma", false, false, 0, .Adult, .Bob, 0, 3, 2, .Glasses, .Kitchen1, 254.0, FLOOR1_Y, 1, .None), 2))
+    people.push(adopt(make_named_person("Chloe", false, false, 0, .BigKid, .Pigtails, 4, 3, 5, .Crown, .Sofa, 570.0, FLOOR1_Y, 1, .None), 2))
+    people.push(adopt(make_named_person("Milo", false, true, 0, .LittleKid, .Curls, 0, 3, 1, .Backpack, .Rug, 694.0, FLOOR1_Y, 1, .None), 2))
+    people.push(adopt(make_named_person("Mittens", true, false, 1, .Baby, .Short, 5, 0, 1, .Crown, .DogBowl, DOG_BOWL_X, DOG_BOWL_Y, 0, .None), 2))
+
+    // House 3: Sunny Bungalow (Suburb) — starter duo ready for the girls to grow!
+    people.push(adopt(make_named_person("Finn", false, true, 0, .Adult, .Pigtails, 2, 1, 3, .None, .Kitchen1, 254.0, FLOOR1_Y, 1, .None), 3))
+    people.push(adopt(make_named_person("Zoe", false, false, 0, .LittleKid, .Curls, 3, 0, 4, .Bow, .Sofa, 570.0, FLOOR1_Y, 1, .None), 3))
+
+    for i in 0..people.len() {
+        let p = people[i]
+        p.want_timer = 26.0 + i.to_f32() * 5.0
+        people[i] = p
+    }
+    people
+}
+
+/// THE single visibility predicate: is this person standing in the place the camera is looking at?
+/// Used by rendering, hit-testing, drop occupancy, needs, social moments, and hover.
+pub fn is_in_view(p: Person, view_scene: Scene, view_house: u32) -> bool {
+    if p.in_bus || p.in_car { return false }
+    if !scene_eq(p.loc, view_scene) { return false }
+    if is_home_scene(view_scene) && p.loc_house != view_house { return false }
+    true
+}
+
+pub fn count_in_house(w: World, house: u32) -> u32 {
+    let n: u32 = 0
+    for p in w.people {
+        if p.home_house == house { n += 1 }
+    }
+    n
+}
+
+/// Global roster index of the n-th member (in roster order) whose home_house == house, or -1.
+pub fn nth_in_house(w: World, house: u32, n: u32) -> i32 {
+    let seen: u32 = 0
+    for i in 0..w.people.len() {
+        if w.people[i].home_house == house {
+            if seen == n { return i.to_i32() }
+            seen += 1
+        }
+    }
+    -1
+}
+
+/// Global roster index of the character currently edited in the Character Maker.
+pub fn maker_global_idx(w: World) -> i32 {
+    nth_in_house(w, w.active_house % 4, w.maker_idx)
+}
+
+/// Where the Family Car parks in each scene (School: right end of the road, clear of the bus & swing set).
+pub fn car_park_x_for(sc: Scene) -> f32 {
+    if is_school_scene(sc) { SCHOOL_CAR_X } else { CAR_PARK_X }
+}
+
+pub fn car_ground_y_for(sc: Scene) -> f32 {
+    if is_home_scene(sc) { YARD_Y + 6.0 } else { CURB_Y + 14.0 }
+}
+
+pub fn car_available_in(sc: Scene) -> bool {
+    !is_street_scene(sc)
+}
+
+/// Copy the viewed house's palette & backdrop into the live world style.
+pub fn apply_house_style(mut w: World) {
+    let h = w.houses[(w.active_house % 4).to_u64()]
+    w.palette_idx = h.palette_idx % 4
+    w.backdrop = h.backdrop
+}
+
+/// Store the live world style back into the viewed house's metadata.
+pub fn sync_active_house(mut w: World) {
+    let hi = (w.active_house % 4).to_u64()
+    let h = w.houses[hi]
+    h.palette_idx = w.palette_idx % 4
+    h.backdrop = w.backdrop
+    w.houses[hi] = h
+}
+
+pub fn World.new(scene_mode: str) -> World {
+    let houses = default_house_meta()
+    let people = default_people()
+
+    World {
+        scene_mode: scene_mode.clone(),
+        scene: .Home,
+        time: 0.0,
+        frame: 0,
+        palette_idx: houses[0].palette_idx,
+        backdrop: houses[0].backdrop,
+        night: false,
+        night_t: 0.0,
+        hearts: 14,
+        stars: 8,
+        star_pulse: 0.0,
+        heart_pulse: 0.0,
+        active_house: 0,
+        hover_house: -1,
+        houses,
+        people,
+        bus: Bus { state: .Away, x: 1460.0, honked: false, flash: 0.0, wheel_rot: 0.0, dest: .School, dest_house: 0, at_scene: .Home, at_house: 0 },
+        car: FamilyCar { state: .Parked, x: CAR_PARK_X, wheel_rot: 0.0, dest: .Park, dest_house: 0, at_scene: .Home, at_house: 0 },
+        particles: Vec.with_capacity(128),
+        math: make_math_game(0),
+        held_idx: -1,
+        drag_start_x: 0.0,
+        drag_start_y: 0.0,
+        drag_orig_spot: .None,
+        drag_orig_x: 0.0,
+        drag_orig_y: 0.0,
+        drag_orig_floor: 1,
+        drag_moved: false,
+        hover_spot: .None,
+        maker_open: false,
+        maker_idx: 3,
+        editing_name: false,
+        hover_person: -1,
+        social_timer: 6.5,
+        save_on: false,
+        save_cd: 0.0,
+        saved_state: "",
+        smoke_timer: 0.0,
+        last_mx: 640.0,
+        car_picker_open: false,
+        tray_open: false,
+        tray_t: 0.0,
+        tray_house: 0,
+        held_from_tray: false,
+        selftest_lines: Vec.with_capacity(16),
+    }
+}

@@ -1,0 +1,1349 @@
+/// World rendering (bloom pass + crisp pass) for the Home houses & Schoolhouse, vehicles, thought bubbles, and HUD.
+namespace family_maker
+
+fn draw_sky(mut g: b2d.Game, w: World, glow: b2d.Image, bloom_pass: bool) needs { b2d.Host } {
+    let nt = w.night_t
+    if !bloom_pass {
+        let top = lerp_color(b2d.hex(0x9EDBFF), b2d.hex(0x1B1E42), nt)
+        let mid = lerp_color(b2d.hex(0xCBEFFF), b2d.hex(0x2A2959), nt)
+        let bot = lerp_color(b2d.hex(0xFFF3E2), b2d.hex(0x3D356B), nt)
+        let bands: u32 = 24
+        let band_h = YARD_Y / bands.to_f32()
+        for i in 0..bands {
+            let k = i.to_f32() / bands.to_f32()
+            let c = if k < 0.5 { lerp_color(top, mid, k * 2.0) } else { lerp_color(mid, bot, (k - 0.5) * 2.0) }
+            g.color(c)
+            g.rect(0.0, i.to_f32() * band_h, W, band_h + 2.0)
+        }
+
+        let ccol = lerp_color(b2d.hex(0xFFFFFF).with_alpha(0.88), b2d.hex(0x524D82).with_alpha(0.45), nt)
+        let drift = std.f32.sin(w.time * 0.15) * 18.0
+        draw_cloud(mut g, 160.0 + drift, 82.0, 1.05, ccol)
+        draw_cloud(mut g, 640.0 - drift * 0.7, 68.0, 0.90, ccol)
+        draw_cloud(mut g, 920.0 + drift * 0.9, 108.0, 1.15, ccol)
+    }
+
+    if nt > 0.12 {
+        let sxs: [f32; 12] = [90.0, 195.0, 310.0, 490.0, 610.0, 740.0, 860.0, 965.0, 1040.0, 1220.0, 830.0, 1010.0]
+        let sys: [f32; 12] = [66.0, 118.0, 56.0, 72.0, 112.0, 58.0, 86.0, 148.0, 64.0, 96.0, 184.0, 210.0]
+        for i in 0..12u64 {
+            let tw = 0.65 + 0.35 * std.f32.sin(w.time * 3.2 + i.to_f32() * 1.7)
+            let a = nt * tw
+            let r = if i % 3 == 0 { 5.0 } else { 3.2 }
+            if bloom_pass {
+                g.color(b2d.hex(0xFFF3B8).with_alpha(a * 0.55))
+                g.circle(sxs[i], sys[i], r * 1.4)
+            } else {
+                draw_star(mut g, sxs[i], sys[i], r, b2d.hex(0xFFF8D6).with_alpha(a))
+            }
+        }
+    }
+
+    if bloom_pass {
+        g.blend(.Add)
+        if nt < 0.7 {
+            g.color(b2d.hex(0xFFE799).with_alpha((1.0 - nt) * 0.55))
+            draw_light(mut g, glow, SUN_X, SUN_Y, 130.0)
+        }
+        if nt > 0.2 {
+            g.color(b2d.hex(0xCFE4FF).with_alpha(nt * 0.55))
+            draw_light(mut g, glow, SUN_X, SUN_Y, 110.0)
+        }
+        g.blend(.Alpha)
+    } else {
+        if nt < 0.5 {
+            let sa = 1.0 - nt * 2.0
+            g.color(b2d.hex(0xFFE680).with_alpha(0.35 * sa))
+            g.circle(SUN_X, SUN_Y, SUN_R + 12.0 + std.f32.sin(w.time * 2.0) * 3.0)
+            g.color(b2d.hex(0xFFD55E).with_alpha(sa))
+            g.circle(SUN_X, SUN_Y, SUN_R)
+            g.color(b2d.hex(0xFFF6C2).with_alpha(sa))
+            g.circle(SUN_X - 8.0, SUN_Y - 8.0, SUN_R * 0.48)
+        } else {
+            let ma = (nt - 0.5) * 2.0
+            g.color(b2d.hex(0xFFF6D6).with_alpha(ma))
+            g.circle(SUN_X, SUN_Y, SUN_R - 4.0)
+            g.color(lerp_color(b2d.hex(0xCBEFFF), b2d.hex(0x232550), nt))
+            g.circle(SUN_X + 14.0, SUN_Y - 8.0, SUN_R - 8.0)
+        }
+    }
+}
+
+
+fn draw_dog_bowl(mut g: b2d.Game, x: f32, y: f32, pal: HousePalette, nt: f32) needs { b2d.Host } {
+    let tint = b2d.hex(0x2D284D)
+    // Soft shadow
+    g.color(b2d.hex(0x2F3B36).with_alpha(0.18))
+    g.ellipse(x, y + 3.0, 24.0, 6.0)
+    // Pastel kibble mound
+    g.color(lerp_color(b2d.hex(0xB88254), tint, nt * 0.45))
+    g.ellipse(x, y - 9.0, 14.0, 5.5)
+    // Cute pastel dog bowl
+    g.color(lerp_color(pal.accent, tint, nt * 0.4))
+    g.round_rect(x - 18.0, y - 10.0, 36.0, 14.0, 6.0)
+    g.color(lerp_color(b2d.hex(0xFFFBF5), tint, nt * 0.35))
+    draw_bone(mut g, x, y - 3.0, 7.0, lerp_color(b2d.hex(0xFFFBF5), tint, nt * 0.3))
+    // Extra chew bone beside the bowl!
+    draw_bone(mut g, x + 28.0, y - 2.0, 9.0, lerp_color(b2d.hex(0xFFF6E0), tint, nt * 0.3))
+}
+
+fn draw_family_car(mut g: b2d.Game, w: World, pal: HousePalette, glow: b2d.Image, bloom_pass: bool) needs { b2d.Host } {
+    let nt = w.night_t
+    let cx = w.car.x
+    let cy = car_ground_y_for(w.scene)
+
+    if bloom_pass {
+        if nt > 0.15 {
+            g.blend(.Add)
+            g.color(b2d.hex(0xFFE59E).with_alpha(0.62 * nt))
+            draw_light(mut g, glow, cx + 158.0, cy - 22.0, 58.0)
+            draw_light(mut g, glow, cx + 10.0, cy - 22.0, 44.0)
+            g.blend(.Alpha)
+        }
+        return
+    }
+
+    let tint = b2d.hex(0x2D284D)
+    // Ground shadow
+    g.color(b2d.hex(0x322845).with_alpha(0.22))
+    g.ellipse(cx + 83.0, cy + 5.0, 84.0, 8.5)
+
+    // Car cabin roof
+    g.color(lerp_color(pal.car_top, tint, nt * 0.45))
+    g.round_rect(cx + 26.0, cy - 68.0, 110.0, 42.0, 16.0)
+
+    // Wide windows (front + rear)
+    g.color(lerp_color(b2d.hex(0xE0F4FF), b2d.hex(0x4A4E78), nt))
+    g.round_rect(cx + 34.0, cy - 60.0, 44.0, 26.0, 7.0)
+    g.round_rect(cx + 84.0, cy - 60.0, 44.0, 26.0, 7.0)
+
+    // Cute little rider heads peeking out the windows!
+    let slot_xs: [f32; 8] = [48.0, 66.0, 98.0, 116.0, 57.0, 107.0, 40.0, 122.0]
+    let slot_ys: [f32; 8] = [-45.0, -45.0, -45.0, -45.0, -48.0, -48.0, -43.0, -43.0]
+    let r_i: u64 = 0
+    for p in w.people {
+        if !p.in_car { continue }
+        if r_i < 8 {
+            draw_person_head_mini(mut g, p, cx + slot_xs[r_i], cy + slot_ys[r_i], 0.86)
+            r_i += 1
+        }
+    }
+
+    // Car lower body (drawn over bottom of heads so they sit neatly inside!)
+    g.color(lerp_color(pal.car_body, tint, nt * 0.45))
+    g.round_rect(cx, cy - 36.0, 168.0, 32.0, 13.0)
+    // Trim stripe
+    g.color(b2d.hex(0xFFFFFF).with_alpha(0.35))
+    g.round_rect(cx + 12.0, cy - 22.0, 144.0, 5.0, 2.5)
+    // Headlights & taillight
+    g.color(b2d.hex(0xFFF6C2))
+    g.circle(cx + 158.0, cy - 22.0, 6.0)
+    g.color(b2d.hex(0xF28482))
+    g.circle(cx + 10.0, cy - 22.0, 5.0)
+
+    // Wheels with gentle spinning spokes
+    let wxs: [f32; 2] = [cx + 38.0, cx + 130.0]
+    for wx in wxs {
+        g.color(b2d.hex(0x3E3647))
+        g.circle(wx, cy - 2.0, 15.5)
+        g.color(b2d.hex(0xEAE2D8))
+        g.circle(wx, cy - 2.0, 7.5)
+        let dx = std.f32.cos(w.car.wheel_rot) * 6.0
+        let dy = std.f32.sin(w.car.wheel_rot) * 6.0
+        g.color(b2d.hex(0x7B7088))
+        g.line_width(2.0)
+        g.line(wx - dx, cy - 2.0 - dy, wx + dx, cy - 2.0 + dy)
+    }
+
+    // Bouncy green "GO!" arrow badge above the car once >= 1 family member is loaded!
+    let riders = count_car_riders(w)
+    let parked = match w.car.state { .Parked => true, _ => false }
+    if riders > 0 && parked && !w.car_picker_open {
+        let bob = std.f32.sin(w.time * 5.0) * 3.5
+        let bx = cx + 44.0
+        let by = cy - 108.0 + bob
+        g.color(b2d.hex(0x2F5E48).with_alpha(0.20))
+        g.round_rect(bx + 2.0, by + 3.0, 80.0, 32.0, 16.0)
+        g.color(b2d.hex(0x5CC98B))
+        g.round_rect(bx, by, 80.0, 32.0, 16.0)
+        g.line_width(2.5)
+        g.color(b2d.hex(0xFFFFFF))
+        g.rect_line(bx, by, 80.0, 32.0, 16.0)
+        // Cute "GO" + right arrow icon!
+        g.font_size(18.0)
+        g.color(b2d.hex(0xFFFFFF))
+        g.text("GO", bx + 16.0, by + 7.0)
+        g.triangle(bx + 54.0, by + 9.0, bx + 54.0, by + 23.0, bx + 67.0, by + 16.0)
+    }
+}
+
+fn draw_ground_and_yard(mut g: b2d.Game, w: World, pal: HousePalette, glow: b2d.Image, bloom_pass: bool) needs { b2d.Host } {
+    let nt = w.night_t
+    if !bloom_pass {
+        g.color(lerp_color(b2d.hex(0x96D696), b2d.hex(0x263B48), nt))
+        g.rect(0.0, YARD_Y - 12.0, W, 24.0)
+
+        g.color(lerp_color(b2d.hex(0xF5ECDC), b2d.hex(0x454463), nt))
+        g.rect(0.0, YARD_Y, W, CURB_Y - YARD_Y)
+        g.color(lerp_color(b2d.hex(0xDFD2BE), b2d.hex(0x363652), nt))
+        g.rect(0.0, CURB_Y - 5.0, W, 5.0)
+        for i in 0..16u64 {
+            g.rect(i.to_f32() * 84.0, YARD_Y, 2.0, CURB_Y - YARD_Y - 5.0)
+        }
+
+        g.color(lerp_color(b2d.hex(0x6C6E85), b2d.hex(0x1E2036), nt))
+        g.rect(0.0, CURB_Y, W, H - CURB_Y)
+        g.color(lerp_color(b2d.hex(0xF4E3B2), b2d.hex(0x686888), nt))
+        for i in 0..16u64 {
+            g.round_rect(22.0 + i.to_f32() * 82.0, ROAD_Y, 44.0, 6.0, 3.0)
+        }
+
+        let fence = lerp_color(b2d.hex(0xFFF9F0), b2d.hex(0x5B5A7A), nt)
+        g.color(fence)
+        g.rect(820.0, YARD_Y - 38.0, 428.0, 5.0)
+        g.rect(820.0, YARD_Y - 18.0, 428.0, 5.0)
+        for i in 0..22u64 {
+            let fx = 824.0 + i.to_f32() * 19.5
+            g.round_rect(fx, YARD_Y - 48.0, 8.0, 48.0, 3.0)
+        }
+
+        let fxs: [f32; 5] = [28.0, 912.0, 976.0, 1018.0, 1236.0]
+        let fcols: [b2d.Color; 3] = [b2d.hex(0xF59AAA), b2d.hex(0xFFD86B), b2d.hex(0xB89CE8)]
+        for i in 0..5u64 {
+            g.color(lerp_color(b2d.hex(0x6EBE7E), b2d.hex(0x2D4B4E), nt))
+            g.rect(fxs[i] - 1.5, YARD_Y - 18.0, 3.0, 16.0)
+            g.color(lerp_color(fcols[i % 3], b2d.hex(0x5D5880), nt * 0.45))
+            g.circle(fxs[i], YARD_Y - 20.0, 5.0)
+            g.color(b2d.hex(0xFFF5B8))
+            g.circle(fxs[i], YARD_Y - 20.0, 2.0)
+        }
+
+        // Mailbox (shifted slightly right so Dog Bowl sits cleanly in front yard!)
+        g.color(lerp_color(pal.wood_dark, b2d.hex(0x3D3554), nt * 0.5))
+        g.rect(896.0, YARD_Y - 52.0, 6.0, 52.0)
+        g.color(lerp_color(pal.accent, b2d.hex(0x4F446E), nt * 0.4))
+        g.round_rect(884.0, YARD_Y - 66.0, 30.0, 18.0, 7.0)
+        g.color(b2d.hex(0xFFD166))
+        g.rect(908.0, YARD_Y - 76.0, 4.0, 14.0)
+        g.rect(908.0, YARD_Y - 76.0, 10.0, 5.0)
+
+        // Bus Stop Sign
+        g.color(lerp_color(b2d.hex(0x8A8AA0), b2d.hex(0x454566), nt * 0.5))
+        g.rect(952.0, YARD_Y - 76.0, 5.0, 76.0)
+        g.color(b2d.hex(0xFFD154))
+        g.round_rect(936.0, YARD_Y - 94.0, 36.0, 24.0, 6.0)
+        g.color(b2d.hex(0x4A3F55))
+        g.round_rect(943.0, YARD_Y - 88.0, 22.0, 12.0, 3.0)
+        g.color(b2d.hex(0xFFF6D6))
+        g.rect(946.0, YARD_Y - 85.0, 6.0, 5.0)
+        g.rect(955.0, YARD_Y - 85.0, 6.0, 5.0)
+
+        // Cute Pastel Dog Bowl & Chew Bone in the sunny front yard!
+        draw_dog_bowl(mut g, DOG_BOWL_X, DOG_BOWL_Y, pal, nt)
+    }
+
+    let _ = glow
+}
+
+pub fn draw_window(mut g: b2d.Game, x: f32, y: f32, w: f32, h: f32, nt: f32, bloom_pass: bool) needs { b2d.Host } {
+    if bloom_pass { return }
+    let sky = lerp_color(b2d.hex(0xB8E6FF), b2d.hex(0x2E3266), nt)
+    g.color(sky)
+    g.round_rect(x, y, w, h, 8.0)
+    if nt > 0.4 {
+        draw_star(mut g, x + w * 0.72, y + h * 0.32, 4.0, b2d.hex(0xFFF4BD).with_alpha(nt))
+    } else {
+        g.color(b2d.hex(0xFFFFFF).with_alpha(0.7))
+        g.circle(x + w * 0.35, y + h * 0.38, 9.0)
+        g.circle(x + w * 0.52, y + h * 0.35, 11.0)
+    }
+    g.color(b2d.hex(0xFFFBF5))
+    g.rect(x + w * 0.5 - 2.0, y, 4.0, h)
+    g.rect(x, y + h * 0.5 - 2.0, w, 4.0)
+    g.line_width(4.0)
+    g.rect_line(x, y, w, h, 8.0)
+}
+
+fn draw_house_back(mut g: b2d.Game, w: World, pal: HousePalette, glow: b2d.Image, bloom_pass: bool) needs { b2d.Host } {
+    let nt = w.night_t
+    let tint = b2d.hex(0x2B254A)
+    let room_dim = nt * 0.28
+
+    if !bloom_pass {
+        g.color(b2d.hex(0x2B2040).with_alpha(0.14))
+        g.round_rect(HOUSE_X + 10.0, 200.0, HOUSE_W, 388.0, 12.0)
+
+        // Chimney
+        g.color(lerp_color(pal.roof_dark, tint, nt * 0.45))
+        g.round_rect(152.0, 96.0, 44.0, 88.0, 5.0)
+        g.color(lerp_color(pal.siding_trim, tint, nt * 0.45))
+        g.round_rect(146.0, 92.0, 56.0, 12.0, 4.0)
+
+        // Pitched pastel roof
+        g.color(lerp_color(pal.roof, tint, nt * 0.45))
+        g.triangle(32.0, 204.0, 434.0, 84.0, 836.0, 204.0)
+        g.color(lerp_color(pal.roof_dark, tint, nt * 0.45))
+        g.round_rect(30.0, 194.0, 808.0, 16.0, 8.0)
+
+        // Attic round window
+        g.color(lerp_color(b2d.hex(0xD8F1FF), b2d.hex(0xFFE194), nt))
+        g.circle(434.0, 152.0, 21.0)
+        g.color(lerp_color(pal.siding_trim, tint, nt * 0.35))
+        g.line_width(4.0)
+        g.circle_line(434.0, 152.0, 21.0)
+        g.rect(432.5, 132.0, 3.0, 40.0)
+        g.rect(414.0, 150.5, 40.0, 3.0)
+
+        // Exterior house frame & foundation
+        g.color(lerp_color(pal.siding, tint, nt * 0.40))
+        g.round_rect(HOUSE_X, 202.0, HOUSE_W, 386.0, 8.0)
+        g.color(lerp_color(b2d.hex(0xE8DDD0), tint, nt * 0.48))
+        g.rect(HOUSE_X - 4.0, FLOOR1_Y, HOUSE_W + 8.0, YARD_Y - FLOOR1_Y)
+
+        // 4 Room Wallpapers
+        g.color(lerp_color(pal.bed_wall, tint, room_dim))
+        g.rect(80.0, 210.0, 312.0, 170.0)
+        g.color(lerp_color(b2d.hex(0xFAF2E8), tint, room_dim))
+        g.rect(STAIR_X0, 210.0, STAIR_X1 - STAIR_X0, 362.0)
+        g.color(lerp_color(pal.bath_wall, tint, room_dim))
+        g.rect(476.0, 210.0, 312.0, 170.0)
+        g.color(lerp_color(b2d.hex(0xCBECE4), tint, room_dim))
+        g.rect(476.0, 324.0, 312.0, 56.0)
+        g.color(lerp_color(pal.kitchen_wall, tint, room_dim))
+        g.rect(80.0, 392.0, 312.0, 180.0)
+        g.color(lerp_color(pal.living_wall, tint, room_dim))
+        g.rect(476.0, 392.0, 312.0, 180.0)
+
+        // Wooden floors & ceiling beams
+        let wood = lerp_color(pal.wood, tint, room_dim)
+        let wood_d = lerp_color(pal.wood_dark, tint, room_dim)
+        g.color(wood)
+        g.rect(76.0, FLOOR2_Y, 316.0, 12.0)
+        g.rect(476.0, FLOOR2_Y, 316.0, 12.0)
+        g.rect(76.0, FLOOR1_Y - 6.0, 716.0, 8.0)
+        g.color(lerp_color(pal.siding_trim, tint, room_dim))
+        g.rect(STAIR_X0 - 4.0, 210.0, 8.0, 76.0)
+        g.rect(STAIR_X1 - 4.0, 210.0, 8.0, 76.0)
+        g.rect(STAIR_X0 - 4.0, 392.0, 8.0, 76.0)
+        g.rect(STAIR_X1 - 4.0, 392.0, 8.0, 76.0)
+
+        // Central Wooden Stairs
+        g.color(lerp_color(wood, tint, 0.14))
+        g.triangle(STAIR_X0 + 6.0, FLOOR1_Y - 6.0, STAIR_X1 - 4.0, FLOOR1_Y - 6.0, STAIR_X1 - 4.0, FLOOR2_Y + 2.0)
+        for s in 0..11u64 {
+            let k = s.to_f32() / 10.0
+            let sx = lerp(STAIR_X0 + 6.0, STAIR_X1 - 34.0, k)
+            let sy = lerp(FLOOR1_Y - 14.0, FLOOR2_Y + 2.0, k)
+            g.color(wood)
+            g.round_rect(sx, sy, 32.0, 9.0, 2.5)
+            g.color(wood_d)
+            g.rect(sx + 4.0, sy - 30.0, 3.0, 30.0)
+        }
+        g.color(wood_d)
+        g.line_width(5.0)
+        g.line(STAIR_X0 + 8.0, FLOOR1_Y - 44.0, STAIR_X1 - 6.0, FLOOR2_Y - 28.0)
+        g.circle(STAIR_X0 + 8.0, FLOOR1_Y - 45.0, 5.0)
+        g.circle(STAIR_X1 - 6.0, FLOOR2_Y - 29.0, 5.0)
+
+        // Front porch step & doorway
+        g.color(lerp_color(b2d.hex(0xE8DDD0), tint, nt * 0.48))
+        g.round_rect(HOUSE_RIGHT, FLOOR1_Y + 4.0, 28.0, 12.0, 3.0)
+        g.color(lerp_color(pal.accent, tint, room_dim))
+        g.round_rect(HOUSE_RIGHT - 14.0, 488.0, 16.0, 84.0, 5.0)
+    } else if nt > 0.15 {
+        g.blend(.Add)
+        g.color(b2d.hex(0xFFE094).with_alpha(0.55 * nt))
+        draw_light(mut g, glow, 434.0, 152.0, 62.0)
+        g.blend(.Alpha)
+    }
+
+    // Room Windows (Bedroom window neatly above Master Double Bed!)
+    draw_window(mut g, 118.0, 224.0, 72.0, 52.0, nt, bloom_pass) // Bedroom
+    draw_window(mut g, 594.0, 226.0, 64.0, 54.0, nt, bloom_pass) // Bathroom
+    draw_window(mut g, 154.0, 418.0, 76.0, 54.0, nt, bloom_pass) // Kitchen
+    draw_window(mut g, 524.0, 416.0, 108.0, 62.0, nt, bloom_pass) // Living Room
+
+    // === HOME FURNITURE (Back layer — behind characters) ===
+    if !bloom_pass {
+        let wood = lerp_color(pal.wood, tint, room_dim)
+        let wood_d = lerp_color(pal.wood_dark, tint, room_dim)
+
+        // --- BIG-FAMILY BEDROOM (Upstairs Left: Master Double Bed + Baby Crib + 2-Tier Bunk Bed!) ---
+        // Cozy bedroom rug
+        g.color(lerp_color(pal.quilt_b, tint, room_dim).with_alpha(0.55))
+        g.ellipse(234.0, FLOOR2_Y - 2.0, 120.0, 7.0)
+
+        // 1) Master Double Bed (X=90..212) — fits 2 adults side-by-side!
+        g.color(wood_d)
+        g.round_rect(90.0, 314.0, 122.0, 66.0, 8.0) // wide arched wooden headboard
+        g.color(wood)
+        g.round_rect(96.0, 320.0, 110.0, 30.0, 6.0)
+        g.color(b2d.hex(0xFFFBF5))
+        g.round_rect(94.0, 346.0, 114.0, 26.0, 6.0) // wide mattress
+        // Two fluffy side-by-side pillows
+        g.round_rect(104.0, 330.0, 40.0, 18.0, 7.0)
+        g.round_rect(158.0, 330.0, 40.0, 18.0, 7.0)
+
+        // Starry wall nightlight sconce above crib (X=244, Y=296)
+        g.color(b2d.hex(0xFFF5D6))
+        g.circle(244.0, 296.0, 10.0)
+        draw_star(mut g, 244.0, 296.0, 6.0, b2d.hex(0xFFD166))
+
+        // 2) Cute Compact Baby Crib (X=218..270)
+        g.color(wood_d)
+        g.round_rect(218.0, 336.0, 6.0, 44.0, 3.0)
+        g.round_rect(264.0, 336.0, 6.0, 44.0, 3.0)
+        g.color(wood)
+        g.round_rect(222.0, 338.0, 44.0, 6.0, 3.0)
+        g.color(b2d.hex(0xFFFBF5))
+        g.round_rect(222.0, 356.0, 44.0, 16.0, 4.0)
+        g.round_rect(232.0, 348.0, 24.0, 10.0, 4.0) // tiny baby pillow
+
+        // 3) Charming 2-Tier Wooden Bunk Bed (X=280..384, Y=244..380)
+        g.color(wood_d)
+        g.round_rect(280.0, 244.0, 9.0, 136.0, 4.0) // left tall post
+        g.round_rect(374.0, 244.0, 9.0, 136.0, 4.0) // right tall post
+        // Bottom bunk mattress + pillow
+        g.color(b2d.hex(0xFFFBF5))
+        g.round_rect(288.0, 348.0, 88.0, 22.0, 5.0)
+        g.round_rect(336.0, 336.0, 34.0, 15.0, 6.0)
+        // Top bunk support beam + mattress + pillow
+        g.color(wood)
+        g.round_rect(284.0, 298.0, 96.0, 8.0, 3.0)
+        g.color(b2d.hex(0xFFFBF5))
+        g.round_rect(288.0, 280.0, 88.0, 20.0, 5.0)
+        g.round_rect(336.0, 268.0, 34.0, 15.0, 6.0)
+
+        // --- BATHROOM (Upstairs Right) ---
+        g.color(b2d.hex(0xB8E6F5))
+        g.round_rect(510.0, 334.0, 114.0, 20.0, 8.0)
+        g.color(b2d.hex(0xE0B46A))
+        g.round_rect(616.0, 312.0, 8.0, 26.0, 3.0)
+        g.round_rect(604.0, 312.0, 18.0, 7.0, 3.0)
+
+        g.color(lerp_color(b2d.hex(0xE0F4FC), tint, room_dim))
+        g.ellipse(712.0, 294.0, 22.0, 28.0)
+        g.color(b2d.hex(0xFFFBF5))
+        g.line_width(4.0)
+        g.ellipse_line(712.0, 294.0, 22.0, 28.0)
+        g.color(wood)
+        g.round_rect(680.0, 338.0, 64.0, 42.0, 6.0)
+        g.color(b2d.hex(0xFFFFFF))
+        g.round_rect(676.0, 332.0, 72.0, 10.0, 4.0)
+        g.color(pal.accent)
+        g.round_rect(758.0, 304.0, 18.0, 30.0, 4.0)
+
+        // --- EXPANDED BIG-FAMILY KITCHEN (Downstairs Left) ---
+        // Slim Pastel Fridge (X=86..138)
+        g.color(lerp_color(pal.quilt_b, tint, room_dim))
+        g.round_rect(86.0, 444.0, 52.0, 128.0, 10.0)
+        g.color(b2d.hex(0xFFFFFF).with_alpha(0.65))
+        g.rect(88.0, 494.0, 48.0, 3.0)
+        g.round_rect(128.0, 462.0, 4.5, 22.0, 2.0)
+        g.round_rect(128.0, 506.0, 4.5, 26.0, 2.0)
+        draw_heart(mut g, 104.0, 472.0, 5.5, b2d.hex(0xF28482))
+        draw_star(mut g, 117.0, 466.0, 4.5, b2d.hex(0xFFD166))
+
+        // Kitchen Counter + Snacks (X=144..216)
+        g.color(lerp_color(b2d.hex(0xFFF6EC), tint, room_dim))
+        g.round_rect(144.0, 518.0, 72.0, 54.0, 5.0)
+        g.color(wood)
+        g.round_rect(140.0, 512.0, 80.0, 10.0, 4.0)
+        g.color(b2d.hex(0xF28482))
+        g.circle(162.0, 504.0, 6.5)
+        g.color(b2d.hex(0x78C082))
+        g.circle(164.0, 496.0, 2.8)
+        g.color(b2d.hex(0xFFE08C))
+        g.round_rect(184.0, 500.0, 16.0, 12.0, 4.0)
+
+        // 3 Real Wooden Dining Chair Backrests (X=254, 306, 358 — drawn behind seated family members!)
+        let k_xs: [f32; 3] = [254.0, 306.0, 358.0]
+        for kx in k_xs {
+            g.color(wood_d)
+            g.round_rect(kx - 17.0, 508.0, 5.0, 64.0, 2.5)
+            g.round_rect(kx + 12.0, 508.0, 5.0, 64.0, 2.5)
+            g.color(wood)
+            g.round_rect(kx - 19.0, 506.0, 38.0, 10.0, 4.5)
+            g.round_rect(kx - 15.0, 520.0, 30.0, 6.0, 3.0)
+        }
+
+        // --- LIVING ROOM (Downstairs Right) ---
+        g.color(b2d.hex(0xD98A6C))
+        g.round_rect(482.0, 542.0, 24.0, 30.0, 5.0)
+        g.color(lerp_color(b2d.hex(0x78C28D), tint, room_dim))
+        g.circle(494.0, 530.0, 14.0)
+        g.circle(485.0, 522.0, 10.0)
+        g.circle(503.0, 524.0, 10.0)
+
+        // Plush Sofa (also a cozy nap spot at night!)
+        let sofa = lerp_color(pal.sofa, tint, room_dim)
+        g.color(sofa)
+        g.round_rect(516.0, 512.0, 114.0, 44.0, 14.0)
+        g.round_rect(508.0, 534.0, 130.0, 30.0, 10.0)
+        g.color(wood_d)
+        g.rect(520.0, 562.0, 8.0, 10.0)
+        g.rect(618.0, 562.0, 8.0, 10.0)
+        g.color(b2d.hex(0xFFE08C))
+        g.round_rect(524.0, 522.0, 20.0, 18.0, 6.0)
+        g.color(b2d.hex(0xFFF6E0))
+        g.round_rect(602.0, 522.0, 20.0, 18.0, 6.0)
+
+        // Cozy Toy Rug + Blocks + Ball
+        g.color(lerp_color(pal.quilt_a, tint, room_dim).with_alpha(0.75))
+        g.ellipse(695.0, FLOOR1_Y - 2.0, 52.0, 8.0)
+        g.color(b2d.hex(0xFFD166))
+        g.round_rect(658.0, 558.0, 12.0, 12.0, 2.5)
+        g.color(b2d.hex(0x84D2B8))
+        g.round_rect(670.0, 558.0, 12.0, 12.0, 2.5)
+        g.color(b2d.hex(0xF28482))
+        g.circle(726.0, 562.0, 9.0)
+
+        // Tall Glowing Floor Lamp
+        g.color(wood_d)
+        g.rect(754.0, 488.0, 5.0, 84.0)
+        g.ellipse(756.5, 570.0, 14.0, 4.0)
+        g.color(lerp_color(b2d.hex(0xFFF3C4), b2d.hex(0xFFE184), nt))
+        g.triangle(736.0, 492.0, 756.5, 460.0, 777.0, 492.0)
+    } else {
+        let lamp_s = 0.14 + nt * 0.38
+        g.blend(.Add)
+        g.color(b2d.hex(0xFFD984).with_alpha(lamp_s))
+        draw_light(mut g, glow, 244.0, 296.0, 84.0 + nt * 40.0)
+        draw_light(mut g, glow, 756.5, 486.0, 92.0 + nt * 46.0)
+        if nt > 0.15 {
+            g.color(b2d.hex(0xFFE5A0).with_alpha(0.28 * nt))
+            draw_light(mut g, glow, 240.0, 430.0, 88.0)
+            draw_light(mut g, glow, 610.0, 270.0, 82.0)
+        }
+        g.blend(.Alpha)
+    }
+}
+
+/// Foreground Home furniture drawn OVER sleepers, bathers, and diners (quilts, crib rails, bunk ladder, tub foam, dining table!).
+fn draw_house_front_props(mut g: b2d.Game, w: World, pal: HousePalette) needs { b2d.Host } {
+    let tint = b2d.hex(0x2B254A)
+    let room_dim = w.night_t * 0.28
+    let wood = lerp_color(pal.wood, tint, room_dim)
+    let wood_d = lerp_color(pal.wood_dark, tint, room_dim)
+
+    // 1) Master Double Bed wide pastel quilt (drawn cleanly over both sleepers up to their chins!)
+    g.color(lerp_color(pal.quilt_a, tint, room_dim))
+    g.round_rect(93.0, 350.0, 116.0, 26.0, 9.0)
+    g.color(b2d.hex(0xFFFFFF).with_alpha(0.58))
+    g.round_rect(93.0, 350.0, 116.0, 6.0, 3.0)
+
+    // 2) Baby Crib tiny quilt + wooden front slats & rail!
+    g.color(lerp_color(b2d.hex(0xFFE08C), tint, room_dim))
+    g.round_rect(222.0, 358.0, 44.0, 15.0, 5.0)
+    g.color(wood)
+    g.round_rect(218.0, 353.0, 52.0, 4.5, 2.0)
+    g.round_rect(218.0, 370.0, 52.0, 5.0, 2.5)
+    for b in 0..5u32 {
+        g.rect(225.0 + b.to_f32() * 9.0, 355.0, 3.0, 17.0)
+    }
+
+    // 3) 2-Tier Bunk Bed quilts (bottom + top) + top safety guardrail + wooden ladder!
+    // Bottom bunk quilt
+    g.color(lerp_color(pal.quilt_b, tint, room_dim))
+    g.round_rect(288.0, 351.0, 86.0, 23.0, 8.0)
+    g.color(b2d.hex(0xFFFFFF).with_alpha(0.55))
+    g.round_rect(288.0, 351.0, 86.0, 5.5, 3.0)
+    // Top bunk quilt
+    g.color(lerp_color(pal.accent, tint, room_dim))
+    g.round_rect(288.0, 283.0, 86.0, 21.0, 8.0)
+    g.color(b2d.hex(0xFFFFFF).with_alpha(0.55))
+    g.round_rect(288.0, 283.0, 86.0, 5.5, 3.0)
+    // Top bunk safety guardrail
+    g.color(wood)
+    g.round_rect(306.0, 273.0, 68.0, 5.0, 2.5)
+    // Cute wooden ladder on left side of bunk bed (X=284..304)
+    g.color(wood_d)
+    g.round_rect(284.0, 282.0, 4.5, 98.0, 2.0)
+    g.round_rect(302.0, 282.0, 4.5, 98.0, 2.0)
+    g.color(wood)
+    for r in 0..5u32 {
+        g.round_rect(286.0, 294.0 + r.to_f32() * 18.0, 18.0, 4.5, 2.0)
+    }
+
+    // 4) Cozy Sofa Throw Blanket when someone naps on the sofa at night!
+    let sofa_napping = false
+    if w.night {
+        for p in w.people {
+            let on_sofa = match p.spot { .Sofa => true, _ => false }
+            if on_sofa && is_home_scene(p.loc) && !p.held && !p.in_bus && !p.in_car && !p.is_pet {
+                sofa_napping = true
+            }
+        }
+    }
+    if sofa_napping {
+        g.color(lerp_color(pal.quilt_a, tint, room_dim))
+        g.round_rect(534.0, 544.0, 72.0, 20.0, 8.0)
+        g.color(b2d.hex(0xFFFFFF).with_alpha(0.55))
+        g.round_rect(534.0, 544.0, 72.0, 5.0, 2.5)
+    }
+
+    // 5) Expanded 3-Seat Kitchen Dining Table (drawn cleanly in front of seated diners' laps!)
+    g.color(wood_d)
+    g.rect(236.0, 546.0, 8.0, 26.0)
+    g.rect(368.0, 546.0, 8.0, 26.0)
+    g.color(wood)
+    g.round_rect(224.0, 538.0, 162.0, 10.0, 4.0)
+    // 3 Plates with pancakes, apples, and pastel cups!
+    let p_xs: [f32; 3] = [254.0, 306.0, 358.0]
+    for i in 0..3u64 {
+        let px = p_xs[i]
+        g.color(b2d.hex(0xFFFFFF))
+        g.ellipse(px, 537.0, 15.0, 3.8)
+        if i == 1 {
+            // Stack of pancakes
+            g.color(b2d.hex(0xF2B872))
+            g.round_rect(px - 9.0, 529.0, 18.0, 8.0, 3.5)
+            g.color(b2d.hex(0xFFE885))
+            g.rect(px - 3.0, 526.0, 6.0, 3.5)
+        } else {
+            // Cute apple & toast
+            g.color(b2d.hex(0xF28482))
+            g.circle(px - 4.0, 532.0, 5.0)
+            g.color(b2d.hex(0xFFE08C))
+            g.round_rect(px + 3.0, 530.0, 9.0, 6.0, 2.0)
+        }
+    }
+
+    // 6) Clawfoot Bathtub front porcelain shell, soap foam & rubber ducky!
+    g.color(lerp_color(b2d.hex(0xFFFDFB), tint, room_dim * 0.6))
+    g.round_rect(504.0, 336.0, 128.0, 36.0, 16.0)
+    g.color(lerp_color(b2d.hex(0xF0E6DC), tint, room_dim))
+    g.round_rect(500.0, 332.0, 136.0, 9.0, 4.5)
+    g.color(b2d.hex(0xD9AE66))
+    g.circle(524.0, 374.0, 5.5)
+    g.circle(612.0, 374.0, 5.5)
+
+    let anyone_bathing = false
+    for p in w.people {
+        let in_tub = match p.spot { .Bath => true, _ => false }
+        if in_tub && is_home_scene(p.loc) && !p.held && !p.in_bus && !p.in_car { anyone_bathing = true }
+    }
+    if anyone_bathing {
+        g.color(b2d.hex(0xFFFFFF))
+        g.round_rect(508.0, 322.0, 120.0, 16.0, 8.0)
+        g.circle(516.0, 324.0, 10.0)
+        g.circle(534.0, 320.0, 11.0)
+        g.circle(552.0, 323.0, 10.0)
+        g.circle(584.0, 323.0, 10.0)
+        g.circle(602.0, 320.0, 11.0)
+        g.circle(620.0, 324.0, 10.0)
+        g.circle(568.0, 326.0, 9.0)
+        g.color(b2d.hex(0xFDE6F0))
+        g.circle(525.0, 327.0, 6.0)
+        g.circle(611.0, 327.0, 6.0)
+        g.color(b2d.hex(0xE6F4FD))
+        g.circle(543.0, 328.0, 6.5)
+        g.circle(593.0, 328.0, 6.5)
+    }
+
+    // Tiny rubber ducky
+    g.color(b2d.hex(0xFFD84D))
+    g.circle(520.0, 326.0, 6.0)
+    g.circle(525.0, 321.0, 4.2)
+    g.color(b2d.hex(0xF28452))
+    g.triangle(528.0, 320.0, 533.0, 322.0, 528.0, 324.0)
+}
+
+fn draw_school_bus(mut g: b2d.Game, w: World, glow: b2d.Image, bloom_pass: bool) needs { b2d.Host } {
+    let away = match w.bus.state { .Away => true, _ => false }
+    if away { return }
+
+    let bx = w.bus.x - 118.0
+    let by = CURB_Y + 62.0
+    let flashing = match w.bus.state { .Waiting => true, _ => false }
+    let flash_on = std.f32.sin(w.bus.flash) > 0.0
+
+    if bloom_pass {
+        g.blend(.Add)
+        if w.night_t > 0.1 || flashing {
+            g.color(b2d.hex(0xFFE799).with_alpha(0.45 + w.night_t * 0.45))
+            draw_light(mut g, glow, bx + 6.0, by - 32.0, 72.0)
+        }
+        if flashing && flash_on {
+            g.color(b2d.hex(0xFF7B6B).with_alpha(0.65))
+            draw_light(mut g, glow, bx + 26.0, by - 88.0, 42.0)
+        }
+        g.blend(.Alpha)
+        return
+    }
+
+    g.color(b2d.hex(0x221E33).with_alpha(0.28))
+    g.ellipse(bx + 118.0, by + 10.0, 122.0, 11.0)
+
+    let tint = b2d.hex(0x2D284D)
+    let nt = w.night_t
+    g.color(lerp_color(b2d.hex(0xFFCA4B), tint, nt * 0.35))
+    g.round_rect(bx + 18.0, by - 86.0, 218.0, 74.0, 14.0)
+    g.round_rect(bx, by - 54.0, 34.0, 42.0, 10.0)
+    g.color(b2d.hex(0x473D4A))
+    g.rect(bx + 18.0, by - 36.0, 218.0, 8.0)
+
+    let win = lerp_color(b2d.hex(0xD8F2FF), b2d.hex(0xFFE9A8), nt * 0.65)
+    g.color(win)
+    for i in 0..5u64 {
+        g.round_rect(bx + 32.0 + i.to_f32() * 38.0, by - 74.0, 30.0, 28.0, 6.0)
+    }
+
+    let riders: u64 = 0
+    for p in w.people {
+        if p.in_bus && riders < 5 {
+            let wx = bx + 47.0 + riders.to_f32() * 38.0
+            let wy = by - 56.0
+            draw_person_head_mini(mut g, p, wx, wy, 0.88)
+            riders += 1
+        }
+    }
+
+    g.color(b2d.hex(0xFFF6C2))
+    g.circle(bx + 6.0, by - 28.0, 6.5)
+    if flashing && flash_on {
+        g.color(b2d.hex(0xFF6B6B))
+        g.circle(bx + 26.0, by - 88.0, 6.0)
+    }
+
+    g.color(b2d.hex(0x3D3545))
+    g.circle(bx + 54.0, by - 6.0, 18.0)
+    g.circle(bx + 190.0, by - 6.0, 18.0)
+    g.color(b2d.hex(0xEAE2D8))
+    g.circle(bx + 54.0, by - 6.0, 8.0)
+    g.circle(bx + 190.0, by - 6.0, 8.0)
+
+    // Bouncy green "GO >" badge above the waiting bus once >= 1 rider is aboard!
+    let bus_riders = count_bus_riders(w)
+    if flashing && bus_riders > 0 {
+        let bob = std.f32.sin(w.time * 5.0) * 3.5
+        let gx = bx + 84.0
+        let gy = by - 126.0 + bob
+        g.color(b2d.hex(0x2F5E48).with_alpha(0.22))
+        g.round_rect(gx + 2.0, gy + 3.0, 84.0, 32.0, 16.0)
+        g.color(b2d.hex(0x5CC98B))
+        g.round_rect(gx, gy, 84.0, 32.0, 16.0)
+        g.line_width(2.5)
+        g.color(b2d.hex(0xFFFFFF))
+        g.rect_line(gx, gy, 84.0, 32.0, 16.0)
+        g.font_size(18.0)
+        g.color(b2d.hex(0xFFFFFF))
+        g.text("GO", gx + 18.0, gy + 7.0)
+        g.triangle(gx + 54.0, gy + 9.0, gx + 68.0, gy + 16.0, gx + 54.0, gy + 23.0)
+    }
+}
+
+
+fn draw_thought_bubble(mut g: b2d.Game, x: f32, y: f32, want: Want, time: f32) needs { b2d.Host } {
+    let none = match want { .None => true, _ => false }
+    if none { return }
+
+    let bob = std.f32.sin(time * 3.0 + x * 0.05) * 3.5
+    let by = y + bob
+    let ix = x + 16.0
+
+    g.color(b2d.hex(0xFFFFFF).with_alpha(0.95))
+    g.circle(x + 8.0, by + 20.0, 3.5)
+    g.circle(x + 12.0, by + 13.0, 5.0)
+    g.circle(ix, by, 18.0)
+    g.color(b2d.hex(0xE8D8D8))
+    g.line_width(2.0)
+    g.circle_line(ix, by, 18.0)
+
+    match want {
+        .Snack => {
+            g.color(b2d.hex(0xF28482))
+            g.circle(ix, by + 2.0, 7.5)
+            g.color(b2d.hex(0x78C28D))
+            g.circle(ix + 2.0, by - 6.0, 3.2)
+        }
+        .Sleep => {
+            g.color(b2d.hex(0x9E78C9))
+            g.round_rect(ix - 10.0, by, 20.0, 8.0, 3.0)
+            g.color(b2d.hex(0xFFF3D6))
+            g.round_rect(ix - 8.0, by - 4.0, 7.0, 5.0, 2.0)
+        }
+        .Bath => {
+            g.color(b2d.hex(0x94DBF5))
+            g.circle(ix - 4.0, by + 2.0, 6.0)
+            g.color(b2d.hex(0xF7B2D0))
+            g.circle(ix + 5.0, by - 2.0, 5.0)
+            g.color(b2d.hex(0xFFFFFF))
+            g.circle(ix - 5.5, by, 1.8)
+        }
+        .School | .HomeBus => {
+            g.color(b2d.hex(0xFFD166))
+            g.round_rect(ix - 7.0, by - 8.0, 14.0, 17.0, 5.0)
+            g.color(b2d.hex(0xF28482))
+            g.round_rect(ix - 5.0, by + 1.0, 10.0, 6.0, 2.5)
+        }
+        .Play | .Recess => {
+            g.color(b2d.hex(0x84D2B8))
+            g.circle(ix, by, 8.0)
+            g.color(b2d.hex(0xFFD166))
+            g.ellipse(ix, by, 8.0, 3.0)
+        }
+        .Pet => {
+            draw_heart(mut g, ix, by + 1.0, 8.5, b2d.hex(0xF28482))
+        }
+        .Bone => {
+            // Puppy bone need!
+            draw_bone(mut g, ix, by + 1.0, 10.0, b2d.hex(0xD9B98B))
+            draw_bone(mut g, ix, by, 8.6, b2d.hex(0xFFF6E0))
+        }
+        .Study => {
+            g.color(b2d.hex(0x89C4E1))
+            g.round_rect(ix - 10.0, by - 6.0, 9.0, 13.0, 2.0)
+            g.round_rect(ix + 1.0, by - 6.0, 9.0, 13.0, 2.0)
+            draw_star(mut g, ix, by - 9.0, 4.5, b2d.hex(0xFFD154))
+        }
+        .Art => {
+            g.color(b2d.hex(0xF28482))
+            g.circle(ix - 5.0, by - 3.0, 4.5)
+            g.color(b2d.hex(0xFFD166))
+            g.circle(ix + 5.0, by - 3.0, 4.5)
+            g.color(b2d.hex(0x84D2B8))
+            g.circle(ix, by + 5.0, 4.5)
+        }
+        .Music => {
+            g.color(b2d.hex(0xA685E2))
+            g.circle(ix - 3.0, by + 5.0, 4.5)
+            g.rect(ix, by - 8.0, 3.0, 13.0)
+            g.round_rect(ix, by - 8.0, 9.0, 4.0, 2.0)
+        }
+        .None => {}
+    }
+}
+
+fn draw_name_pill(mut g: b2d.Game, p: Person, x: f32, y: f32, pal: HousePalette) needs { b2d.Host } {
+    let nm = person_name(p)
+    let pw = std.f32.max(58.0, nm.len().to_f32() * 9.5 + 22.0)
+    let px = std.f32.max(12.0, std.f32.min(W - pw - 12.0, x - pw * 0.5))
+    let py = std.f32.max(68.0, y)
+    g.color(b2d.hex(0x3A2B4F).with_alpha(0.14))
+    g.round_rect(px + 1.5, py + 2.0, pw, 24.0, 12.0)
+    g.color(b2d.hex(0xFFFBF5).with_alpha(0.95))
+    g.round_rect(px, py, pw, 24.0, 12.0)
+    g.line_width(1.8)
+    g.color(pal.accent.with_alpha(0.85))
+    g.rect_line(px, py, pw, 24.0, 12.0)
+    g.font_size(14.5)
+    g.color(b2d.hex(0x4E3D52))
+    g.text_in(nm, px + 4.0, py + 4.5, pw - 8.0, .Center)
+}
+
+fn draw_particles(mut g: b2d.Game, w: World) needs { b2d.Host } {
+    for pt in w.particles {
+        let a = clamp01(pt.life / pt.max_life)
+        match pt.kind {
+            .Heart => {
+                draw_heart(mut g, pt.x, pt.y, pt.size, outfit_color(pt.col_idx).with_alpha(a))
+            }
+            .Star => {
+                draw_star(mut g, pt.x, pt.y, pt.size, b2d.hex(0xFFD85E).with_alpha(a))
+            }
+            .Bubble => {
+                g.color(b2d.hex(0xD6F4FF).with_alpha(a * 0.72))
+                g.circle(pt.x, pt.y, pt.size)
+                g.color(b2d.hex(0xFFFFFF).with_alpha(a * 0.85))
+                g.circle(pt.x - pt.size * 0.3, pt.y - pt.size * 0.3, pt.size * 0.25)
+            }
+            .Zzz => {
+                g.font_size(pt.size)
+                g.color(b2d.hex(0xD9D4FF).with_alpha(a))
+                g.text("z", pt.x, pt.y)
+            }
+            .Smoke => {
+                g.color(b2d.hex(0xFFFBF5).with_alpha(a * 0.42))
+                g.circle(pt.x, pt.y, pt.size)
+            }
+            .Note => {
+                let nc = outfit_color(pt.col_idx).with_alpha(a)
+                g.color(nc)
+                g.circle(pt.x - 3.0, pt.y + 4.0, pt.size * 0.42)
+                g.rect(pt.x, pt.y - pt.size * 0.85, 3.0, pt.size * 1.25)
+                g.round_rect(pt.x, pt.y - pt.size * 0.85, pt.size * 0.85, 3.5, 1.5)
+            }
+            .Bone => {
+                draw_bone(mut g, pt.x, pt.y, pt.size * 0.82, b2d.hex(0xFFF6E0).with_alpha(a))
+            }
+            .Paw => {
+                draw_paw(mut g, pt.x, pt.y, pt.size * 1.05, b2d.hex(0xF497A9).with_alpha(a))
+            }
+        }
+    }
+}
+
+fn draw_icon_btn_shell(mut g: b2d.Game, bx: f32, by: f32, active: bool, pal: HousePalette) needs { b2d.Host } {
+    g.color(b2d.hex(0x3D304C).with_alpha(0.14))
+    g.round_rect(bx + 2.0, by + 3.0, BTN_SIZE, BTN_SIZE, 16.0)
+    g.color(if active { pal.accent } else { b2d.hex(0xFFFBF5).with_alpha(0.95) })
+    g.round_rect(bx, by, BTN_SIZE, BTN_SIZE, 16.0)
+    g.line_width(2.5)
+    g.color(if active { b2d.hex(0xFFFFFF) } else { pal.accent.with_alpha(0.65) })
+    g.rect_line(bx, by, BTN_SIZE, BTN_SIZE, 16.0)
+}
+
+fn draw_home_icon(mut g: b2d.Game, cx: f32, cy: f32, pal: HousePalette) needs { b2d.Host } {
+    g.color(pal.siding)
+    g.round_rect(cx - 11.0, cy - 2.0, 22.0, 16.0, 3.0)
+    g.color(pal.roof)
+    g.triangle(cx - 15.0, cy, cx, cy - 13.0, cx + 15.0, cy)
+    g.color(pal.accent)
+    g.round_rect(cx - 3.5, cy + 4.0, 7.0, 10.0, 2.0)
+}
+
+fn draw_top_hud(mut g: b2d.Game, w: World, pal: HousePalette) needs { b2d.Host } {
+    // 1) Top-left Heart Counter pill
+    let hpulse = 1.0 + w.heart_pulse * 0.16
+    g.color(b2d.hex(0xFFFBF5).with_alpha(0.94))
+    g.round_rect(20.0, 16.0, 108.0, 48.0, 24.0)
+    g.line_width(3.0)
+    g.color(pal.accent)
+    g.rect_line(20.0, 16.0, 108.0, 48.0, 24.0)
+    draw_heart(mut g, 46.0, 40.0, 13.0 * hpulse, b2d.hex(0xF28482))
+    g.font_size(24.0)
+    g.color(b2d.hex(0x5A4658))
+    g.text("${w.hearts}", 68.0, 27.0)
+
+    // 2) Top-left Gold Stars Counter pill (beside Hearts!)
+    let spulse = 1.0 + w.star_pulse * 0.18
+    g.color(b2d.hex(0xFFFBF5).with_alpha(0.94))
+    g.round_rect(138.0, 16.0, 108.0, 48.0, 24.0)
+    g.line_width(3.0)
+    g.color(b2d.hex(0xF2C14E))
+    g.rect_line(138.0, 16.0, 108.0, 48.0, 24.0)
+    draw_star(mut g, 164.0, 40.0, 13.5 * spulse, b2d.hex(0xFFCA3A))
+    g.font_size(24.0)
+    g.color(b2d.hex(0x5A4658))
+    g.text("${w.stars}", 186.0, 27.0)
+
+    // 3) Math Sheet Notebook+Star button (shown to the left of the bar when at School!)
+    if is_school_scene(w.scene) {
+        draw_icon_btn_shell(mut g, MATH_BTN_X, BTN_Y, w.math.open, pal)
+        let cx = MATH_BTN_X + BTN_SIZE * 0.5
+        let cy = BTN_Y + BTN_SIZE * 0.5
+        g.color(b2d.hex(0xFFFDF5))
+        g.round_rect(cx - 12.0, cy - 14.0, 24.0, 28.0, 4.0)
+        g.line_width(2.0)
+        g.color(b2d.hex(0x89C4E1))
+        g.rect_line(cx - 12.0, cy - 14.0, 24.0, 28.0, 4.0)
+        g.rect(cx - 8.0, cy - 6.0, 16.0, 2.0)
+        g.rect(cx - 8.0, cy, 16.0, 2.0)
+        draw_star(mut g, cx + 6.0, cy + 7.0, 8.5, b2d.hex(0xFFCA3A))
+    }
+
+    // 4) Top-right 8 Permanent Icon-Only Pastel Buttons
+    for i in 0..8u32 {
+        let bx = BTN_X0 + i.to_f32() * (BTN_SIZE + BTN_GAP)
+        let by = BTN_Y
+        let cx = bx + BTN_SIZE * 0.5
+        let cy = by + BTN_SIZE * 0.5
+        let active = (i == 7 && w.maker_open) || (i == 3 && is_street_scene(w.scene)) || (i == 4 && is_school_scene(w.scene)) || (i == 5 && is_park_scene(w.scene))
+        draw_icon_btn_shell(mut g, bx, by, active, pal)
+
+        match i {
+            0 => {
+                if w.night {
+                    g.color(b2d.hex(0x7C73C0))
+                    g.circle(cx, cy, 13.0)
+                    g.color(b2d.hex(0xFFFBF5))
+                    g.circle(cx + 6.0, cy - 3.0, 11.0)
+                } else {
+                    g.color(b2d.hex(0xFFD154))
+                    g.circle(cx, cy, 13.0)
+                    g.color(b2d.hex(0xFFF4B8))
+                    g.circle(cx - 3.0, cy - 3.0, 6.0)
+                }
+            }
+            1 => {
+                g.color(pal.swatch)
+                g.circle(cx - 6.0, cy - 5.0, 8.5)
+                g.color(pal.roof)
+                g.circle(cx + 7.0, cy - 4.0, 7.5)
+                g.color(pal.car_body)
+                g.circle(cx, cy + 7.0, 7.5)
+            }
+            2 => {
+                match w.backdrop {
+                    .Suburb => {
+                        g.color(b2d.hex(0xA67C5B))
+                        g.rect(cx - 3.0, cy + 3.0, 6.0, 13.0)
+                        g.color(b2d.hex(0x88CFA0))
+                        g.circle(cx, cy - 4.0, 12.0)
+                    }
+                    .City => {
+                        g.color(b2d.hex(0x9FAED6))
+                        g.round_rect(cx - 13.0, cy - 8.0, 12.0, 22.0, 2.0)
+                        g.color(b2d.hex(0xE0A8B8))
+                        g.round_rect(cx + 1.0, cy - 13.0, 12.0, 27.0, 2.0)
+                    }
+                    .Farm => {
+                        g.color(b2d.hex(0xD96559))
+                        g.round_rect(cx - 12.0, cy - 3.0, 24.0, 16.0, 2.0)
+                        g.color(b2d.hex(0x8B4F47))
+                        g.triangle(cx - 15.0, cy - 2.0, cx, cy - 14.0, cx + 15.0, cy - 2.0)
+                    }
+                }
+            }
+            3 => {
+                if is_street_scene(w.scene) {
+                    draw_home_icon(mut g, cx, cy, pal)
+                } else {
+                    // Neighborhood Street icon: cluster of 3 cute pastel houses!
+                    // Left mint house
+                    g.color(b2d.hex(0xB8EBD4))
+                    g.round_rect(cx - 15.0, cy + 1.0, 11.0, 11.0, 2.0)
+                    g.color(b2d.hex(0x74C9A8))
+                    g.triangle(cx - 17.0, cy + 2.0, cx - 9.5, cy - 6.0, cx - 2.0, cy + 2.0)
+                    // Right lavender house
+                    g.color(b2d.hex(0xE1D2F8))
+                    g.round_rect(cx + 4.0, cy + 1.0, 11.0, 11.0, 2.0)
+                    g.color(b2d.hex(0xA892D6))
+                    g.triangle(cx + 2.0, cy + 2.0, cx + 9.5, cy - 6.0, cx + 17.0, cy + 2.0)
+                    // Center peachy cottage slightly taller in front
+                    g.color(b2d.hex(0xFFE3CC))
+                    g.round_rect(cx - 7.0, cy - 1.0, 14.0, 14.0, 2.0)
+                    g.color(b2d.hex(0xF28482))
+                    g.triangle(cx - 9.5, cy, cx, cy - 10.0, cx + 9.5, cy)
+                    g.color(b2d.hex(0xFFFBF5))
+                    g.rect(cx - 2.0, cy + 6.0, 4.0, 7.0)
+                }
+            }
+            4 => {
+                if is_school_scene(w.scene) {
+                    draw_home_icon(mut g, cx, cy, pal)
+                } else {
+                    // Cute Schoolhouse with golden bell cupola!
+                    g.color(b2d.hex(0xFFF3D6))
+                    g.round_rect(cx - 12.0, cy - 1.0, 24.0, 15.0, 3.0)
+                    g.color(b2d.hex(0xE07A68))
+                    g.triangle(cx - 15.0, cy, cx, cy - 11.0, cx + 15.0, cy)
+                    g.color(b2d.hex(0xFFD154))
+                    g.circle(cx, cy - 13.0, 4.5)
+                    g.color(b2d.hex(0x89C4E1))
+                    g.rect(cx - 8.0, cy + 3.0, 5.0, 5.0)
+                    g.rect(cx + 3.0, cy + 3.0, 5.0, 5.0)
+                }
+            }
+            5 => {
+                if is_park_scene(w.scene) {
+                    draw_home_icon(mut g, cx, cy, pal)
+                } else {
+                    // Sunny Park icon: cute park oak tree + pond sparkle!
+                    g.color(b2d.hex(0xA67554))
+                    g.rect(cx - 8.0, cy + 1.0, 5.5, 13.0)
+                    g.color(b2d.hex(0x74C984))
+                    g.circle(cx - 5.0, cy - 5.0, 10.5)
+                    g.color(b2d.hex(0xFFD85E))
+                    g.circle(cx + 9.0, cy - 9.0, 5.5)
+                    g.color(b2d.hex(0x88D4F5))
+                    g.ellipse(cx + 6.0, cy + 9.0, 9.5, 4.5)
+                }
+            }
+            6 => {
+                g.color(b2d.hex(0xFFCA4B))
+                g.round_rect(cx - 15.0, cy - 10.0, 30.0, 19.0, 5.0)
+                g.color(b2d.hex(0xD8F2FF))
+                g.rect(cx - 11.0, cy - 6.0, 8.0, 7.0)
+                g.rect(cx + 2.0, cy - 6.0, 8.0, 7.0)
+                g.color(b2d.hex(0x473D4A))
+                g.circle(cx - 8.0, cy + 10.0, 4.0)
+                g.circle(cx + 8.0, cy + 10.0, 4.0)
+            }
+            _ => {
+                g.color(b2d.hex(0xF28482))
+                g.circle(cx - 4.0, cy - 6.0, 7.5)
+                g.round_rect(cx - 13.0, cy + 3.0, 18.0, 11.0, 5.0)
+                g.color(b2d.hex(0x84D2B8))
+                g.round_rect(cx + 6.0, cy - 10.0, 4.0, 12.0, 2.0)
+                g.round_rect(cx + 2.0, cy - 6.0, 12.0, 4.0, 2.0)
+            }
+        }
+    }
+}
+
+fn draw_drop_circles(mut g: b2d.Game, w: World, pal: HousePalette) needs { b2d.Host } {
+    if w.held_idx < 0 || !w.drag_moved { return }
+    let hi = w.held_idx.to_u64()
+    if hi >= w.people.len() { return }
+    let held_pet = w.people[hi].is_pet
+    let car_parked = match w.car.state { .Parked => true, _ => false }
+
+    // Draw gentle pastel drop-zone circles on all valid spots in the current scene!
+    match w.scene {
+        .Street => {}
+        .Home => {
+            let spots: [Spot; 15] = [
+                .MasterBedL, .MasterBedR, .Crib, .BunkBot, .BunkTop,
+                .Bath, .Kitchen1, .Kitchen2, .Kitchen3,
+                .Sofa, .Rug, .DogBowl, .Yard, .Bus, .Car,
+            ]
+            for s in spots {
+                let is_bus = match s { .Bus => true, _ => false }
+                if is_bus {
+                    let waiting = match w.bus.state { .Waiting => true, _ => false }
+                    if !waiting || held_pet { continue }
+                }
+                let is_car = match s { .Car => true, _ => false }
+                if is_car && !car_parked { continue }
+                let is_bowl = match s { .DogBowl => true, _ => false }
+                if is_bowl && !held_pet { continue }
+                if !is_car && !is_bus && is_spot_taken(w, .Home, w.active_house, s, w.held_idx) { continue }
+                let (sx, sy, _) = spot_pos_for_world(w, s)
+                let hovered = spot_eq(s, w.hover_spot)
+                let rad = if hovered { 34.0 + std.f32.sin(w.time * 8.0) * 4.0 } else { 20.0 }
+                g.color(pal.accent.with_alpha(if hovered { 0.30 } else { 0.14 }))
+                g.circle(sx, sy - 26.0, rad)
+                g.color(pal.accent.with_alpha(if hovered { 0.95 } else { 0.50 }))
+                g.line_width(if hovered { 3.5 } else { 2.0 })
+                g.circle_line(sx, sy - 26.0, rad)
+            }
+        }
+        .School => {
+            let spots: [Spot; 15] = [
+                .TeacherDesk, .Desk1, .Desk2, .Desk3,
+                .Easel, .Lunch1, .Lunch2, .Beanbag1, .Beanbag2,
+                .Piano, .Science, .Slide, .Swing, .SchoolYard, .Bus,
+            ]
+            for s in spots {
+                let is_bus = match s { .Bus => true, _ => false }
+                if is_bus {
+                    let waiting = match w.bus.state { .Waiting => true, _ => false }
+                    if !waiting || held_pet { continue }
+                }
+                if !is_bus && is_spot_taken(w, .School, 0, s, w.held_idx) { continue }
+                let (sx, sy, _) = spot_pos(s)
+                let hovered = spot_eq(s, w.hover_spot)
+                let rad = if hovered { 34.0 + std.f32.sin(w.time * 8.0) * 4.0 } else { 20.0 }
+                g.color(pal.accent.with_alpha(if hovered { 0.30 } else { 0.14 }))
+                g.circle(sx, sy - 26.0, rad)
+                g.color(pal.accent.with_alpha(if hovered { 0.95 } else { 0.50 }))
+                g.line_width(if hovered { 3.5 } else { 2.0 })
+                g.circle_line(sx, sy - 26.0, rad)
+            }
+        }
+        .Park => {
+            let spots: [Spot; 12] = [
+                .TreeSlide, .TreeSwing,
+                .Picnic1, .Picnic2, .Picnic3, .Picnic4,
+                .ParkBench1, .ParkBench2,
+                .DuckPond, .IceCream, .ParkLawn, .Car,
+            ]
+            for s in spots {
+                let is_car = match s { .Car => true, _ => false }
+                if is_car && !car_parked { continue }
+                if !is_car && is_spot_taken(w, .Park, 0, s, w.held_idx) { continue }
+                let (sx, sy, _) = spot_pos_for_world(w, s)
+                let hovered = spot_eq(s, w.hover_spot)
+                let rad = if hovered { 34.0 + std.f32.sin(w.time * 8.0) * 4.0 } else { 20.0 }
+                g.color(pal.accent.with_alpha(if hovered { 0.30 } else { 0.14 }))
+                g.circle(sx, sy - 26.0, rad)
+                g.color(pal.accent.with_alpha(if hovered { 0.95 } else { 0.50 }))
+                g.line_width(if hovered { 3.5 } else { 2.0 })
+                g.circle_line(sx, sy - 26.0, rad)
+            }
+        }
+    }
+}
+
+pub fn draw_world(mut g: b2d.Game, w: World, glow: b2d.Image, bloom_pass: bool) needs { b2d.Host } {
+    let pal = get_palette(w.palette_idx)
+
+    draw_sky(mut g, w, glow, bloom_pass)
+    if is_street_scene(w.scene) {
+        draw_street_scene(mut g, w, glow, bloom_pass)
+        if !bloom_pass {
+            draw_particles(mut g, w)
+            draw_top_hud(mut g, w, pal)
+        }
+        return
+    }
+    draw_backdrop(mut g, w.backdrop, w.night_t, w.time, glow, bloom_pass)
+
+    match w.scene {
+        .School => {
+            draw_school_yard(mut g, w, pal, glow, bloom_pass)
+            draw_school_back(mut g, w, pal, glow, bloom_pass)
+        }
+        .Park => {
+            draw_park_back(mut g, w, pal, glow, bloom_pass)
+        }
+        .Home => {
+            draw_ground_and_yard(mut g, w, pal, glow, bloom_pass)
+            draw_house_back(mut g, w, pal, glow, bloom_pass)
+        }
+        .Street => {}
+    }
+
+    if !bloom_pass {
+        draw_drop_circles(mut g, w, pal)
+
+        // Draw family members in the active scene!
+        for i in 0..w.people.len() {
+            let p = w.people[i]
+            if p.held || !is_in_view(p, w.scene, w.active_house) { continue }
+
+            let dp = p
+            let sitting = false
+            let sleeping = false
+            let bathing = false
+            let holding_cone = false
+
+            match w.scene {
+                .Home => {
+                    let on_sofa = match p.spot { .Sofa => true, _ => false }
+                    sleeping = is_bed_spot(p.spot) || (w.night && on_sofa) || (w.night && p.is_pet)
+                    bathing = match p.spot { .Bath => true, _ => false }
+                    sitting = (!sleeping) && (is_kitchen_spot(p.spot) || on_sofa)
+
+                    if sleeping && !p.is_pet {
+                        match p.spot {
+                            .MasterBedL => { dp.x = 124.0; dp.y = 358.0 }
+                            .MasterBedR => { dp.x = 178.0; dp.y = 358.0 }
+                            .Crib       => { dp.x = 244.0; dp.y = 359.0 }
+                            .BunkBot    => { dp.x = 352.0; dp.y = 356.0 }
+                            .BunkTop    => { dp.x = 352.0; dp.y = 288.0 }
+                            .Sofa       => { dp.x = 570.0; dp.y = 549.0 }
+                            _ => {}
+                        }
+                    } else if bathing {
+                        dp.x = 568.0
+                        dp.y = 322.0 + 24.0 * age_scale(p.age)
+                    } else if sitting {
+                        dp.y = if on_sofa { 566.0 } else { 568.0 }
+                    } else if p.is_pet && match p.spot { .DogBowl => true, _ => false } {
+                        dp.x = DOG_BOWL_X + 34.0
+                        dp.facing = -1.0
+                    }
+                }
+                .School => {
+                    let on_slide = match p.spot { .Slide => true, _ => false }
+                    let on_swing = match p.spot { .Swing => true, _ => false }
+                    let on_desk = is_student_desk_spot(p.spot)
+                    let on_lunch = is_lunch_spot(p.spot)
+                    let on_bean = match p.spot { .Beanbag1 | .Beanbag2 => true, _ => false }
+                    let on_piano = match p.spot { .Piano => true, _ => false }
+                    let on_easel = match p.spot { .Easel => true, _ => false }
+
+                    if on_slide {
+                        sitting = true
+                        let phase = (w.time * 0.42) - std.f32.floor(w.time * 0.42)
+                        let slide_t = clamp01(phase * 1.25)
+                        dp.x = lerp(898.0, 986.0, slide_t)
+                        dp.y = lerp(496.0, 580.0, slide_t)
+                        dp.happy_timer = 1.0
+                    } else if on_swing {
+                        sitting = true
+                        let swing_ang = std.f32.sin(w.time * 2.4) * 14.0
+                        dp.x = 1128.0 + swing_ang
+                        dp.y = 558.0 - std.f32.abs(swing_ang) * 0.25
+                        dp.happy_timer = 1.0
+                    } else if on_desk || on_lunch {
+                        sitting = true
+                        dp.y = 563.0
+                    } else if on_bean {
+                        sitting = true
+                        dp.y = 376.0
+                    } else if on_piano {
+                        sitting = true
+                        dp.y = 378.0
+                    } else if on_easel {
+                        dp.facing = -1.0
+                    }
+                }
+                .Street => {}
+                .Park => {
+                    let on_swing = match p.spot { .TreeSwing => true, _ => false }
+                    let on_picnic = is_picnic_spot(p.spot)
+                    let on_bench = is_park_bench_spot(p.spot)
+                    let on_ice = match p.spot { .IceCream => true, _ => false }
+                    if on_swing {
+                        sitting = true
+                        let swing_dx = std.f32.sin(w.time * 2.2) * 10.0
+                        dp.x = 238.0 + swing_dx
+                        dp.y = 532.0 - std.f32.abs(swing_dx) * 0.2
+                        dp.happy_timer = 1.0
+                    } else if on_picnic {
+                        sitting = true
+                        dp.y = 570.0
+                    } else if on_bench {
+                        sitting = true
+                        dp.y = 536.0
+                    } else if on_ice {
+                        holding_cone = !p.is_pet
+                        dp.happy_timer = 1.0
+                    }
+                }
+            }
+
+            draw_person(mut g, dp, 1.0, w.time, sitting, sleeping, bathing)
+
+            // Cute pastel ice cream cone in hand at the Ice Cream Cart!
+            if holding_cone {
+                let sc = age_scale(dp.age)
+                let cx = dp.x + 17.0 * sc
+                let cy = dp.y - 38.0 * sc
+                g.color(b2d.hex(0xE8B476))
+                g.triangle(cx - 4.5, cy, cx + 4.5, cy, cx, cy + 12.0)
+                g.color(b2d.hex(0xF7A6BE))
+                g.circle(cx, cy - 3.0, 5.5)
+            }
+        }
+
+        // Front furniture shells drawn OVER characters
+        match w.scene {
+            .School => draw_school_front_props(mut g, w, pal)
+            .Home   => draw_house_front_props(mut g, w, pal)
+            .Park   => {}
+            .Street => {}
+        }
+
+        // Thought bubbles above non-held characters in active scene
+        for p in w.people {
+            if p.held || !is_in_view(p, w.scene, w.active_house) { continue }
+            let bh = if p.is_pet { 56.0 } else { 104.0 * age_scale(p.age) }
+            draw_thought_bubble(mut g, p.x, p.y - bh, p.want, w.time)
+        }
+    }
+
+    // Loadable Family Car (Home, Sunny Park, and School curb)
+    if car_available_in(w.scene) {
+        draw_family_car(mut g, w, pal, glow, bloom_pass)
+    }
+
+    // Foreground yellow school bus on the curb/road (Home & School)
+    if !is_park_scene(w.scene) {
+        draw_school_bus(mut g, w, glow, bloom_pass)
+    }
+
+    if !bloom_pass {
+        // Subtle pastel name tag pill for hovered character (only when hovering, keeps world uncluttered!)
+        if !w.maker_open && !w.math.open && w.held_idx < 0 && w.hover_person >= 0 {
+            let hi = w.hover_person.to_u64()
+            if hi < w.people.len() {
+                let hp = w.people[hi]
+                if is_in_view(hp, w.scene, w.active_house) {
+                    let top_h = if hp.is_pet { 58.0 } else { 104.0 * age_scale(hp.age) }
+                    draw_name_pill(mut g, hp, hp.x, hp.y - top_h - 14.0, pal)
+                }
+            }
+        }
+
+        // Held character drawn on top of everything (even car/bus so dragging into car looks super crisp!)
+        if w.held_idx >= 0 {
+            let hi = w.held_idx.to_u64()
+            if hi < w.people.len() && w.people[hi].held {
+                let hp = w.people[hi]
+                draw_person(mut g, hp, 1.04, w.time, false, false, false)
+                let top_h = if hp.is_pet { 62.0 } else { 108.0 * age_scale(hp.age) }
+                draw_name_pill(mut g, hp, hp.x, hp.y - top_h - 14.0, pal)
+            }
+        }
+
+        draw_particles(mut g, w)
+        draw_car_picker(mut g, w)
+        draw_character_tray(mut g, w)
+        draw_top_hud(mut g, w, pal)
+    }
+}

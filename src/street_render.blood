@@ -1,0 +1,364 @@
+/// Neighborhood Street View (Scene.Street): 4 distinct clickable pastel houses, mini family portraits, street lamps & day/night glow!
+namespace family_maker
+
+pub fn street_house_cx(idx: u32) -> f32 {
+    match idx % 4 {
+        0 => 176.0
+        1 => 485.0
+        2 => 794.0
+        _ => 1103.0
+    }
+}
+
+/// Hit-test a click or hover on any of the 4 Neighborhood houses (including their portrait trays!).
+pub fn street_house_hit(mx: f32, my: f32) -> i32 {
+    for i in 0..4u32 {
+        let cx = street_house_cx(i)
+        if mx >= cx - 128.0 && mx <= cx + 128.0 && my >= 230.0 && my <= 656.0 {
+            return i.to_i32()
+        }
+    }
+    -1
+}
+
+fn draw_street_lamp(mut g: b2d.Game, x: f32, y: f32, nt: f32, glow: b2d.Image, bloom_pass: bool) needs { b2d.Host } {
+    if !bloom_pass {
+        // Vintage pastel iron post
+        g.color(b2d.hex(0x5B5168))
+        g.round_rect(x - 4.0, y - 108.0, 8.0, 108.0, 3.0)
+        g.round_rect(x - 10.0, y - 8.0, 20.0, 10.0, 4.0)
+        // Curved lantern bracket
+        g.round_rect(x - 14.0, y - 114.0, 28.0, 6.0, 3.0)
+        // Lantern globe
+        let gcol = lerp_color(b2d.hex(0xFFF6DE), b2d.hex(0xFFE07D), nt)
+        g.color(gcol)
+        g.circle(x, y - 122.0, 11.0)
+        // Cute lantern cap
+        g.color(b2d.hex(0x5B5168))
+        g.triangle(x - 13.0, y - 129.0, x, y - 140.0, x + 13.0, y - 129.0)
+        // Soft warm pool on sidewalk at night
+        if nt > 0.1 {
+            g.color(b2d.hex(0xFFE494).with_alpha(0.24 * nt))
+            g.ellipse(x, y + 6.0, 48.0, 14.0)
+        }
+    } else if nt > 0.08 {
+        g.color(b2d.hex(0xFFDC7A).with_alpha(0.75 * nt))
+        draw_light(mut g, glow, x, y - 122.0, 74.0)
+    }
+}
+
+/// The pi-th permanent member of house idx from the single global roster.
+fn street_member(w: World, idx: u32, pi: u32) -> Person {
+    let gi = nth_in_house(w, idx, pi)
+    if gi < 0 { return blank_person() }
+    w.people[gi.to_u64()]
+}
+
+fn draw_mini_window(mut g: b2d.Game, x: f32, y: f32, w: f32, h: f32, nt: f32, bloom_pass: bool) needs { b2d.Host } {
+    if bloom_pass {
+        if nt > 0.1 {
+            g.color(b2d.hex(0xFFD978).with_alpha(0.68 * nt))
+            g.round_rect(x - 4.0, y - 4.0, w + 8.0, h + 8.0, 8.0)
+        }
+        return
+    }
+    let pane = lerp_color(b2d.hex(0xCBEFFF), b2d.hex(0xFFE496), nt)
+    g.color(b2d.hex(0xFFFBF5))
+    g.round_rect(x - 3.0, y - 3.0, w + 6.0, h + 6.0, 6.0)
+    g.color(pane)
+    g.round_rect(x, y, w, h, 4.0)
+    // Cross muntins
+    g.color(b2d.hex(0xFFFBF5))
+    g.rect(x + w * 0.5 - 1.5, y, 3.0, h)
+    g.rect(x, y + h * 0.5 - 1.5, w, 3.0)
+}
+
+fn draw_neighborhood_house(
+    mut g: b2d.Game, w: World, idx: u32,
+    glow: b2d.Image, bloom_pass: bool
+) needs { b2d.Host } {
+    let h = w.houses[idx.to_u64()]
+    let pal = get_palette(h.palette_idx)
+    let nt = w.night_t
+    let active = idx == w.active_house
+    let hovered = idx.to_i32() == w.hover_house
+
+    let cx = street_house_cx(idx)
+    let lift: f32 = if hovered { -6.0 } else if active { -2.0 } else { 0.0 }
+    let base_y = 516.0 + lift
+
+    let wall_w: f32 = 216.0
+    let wall_h: f32 = if idx == 2 { 174.0 } else if idx == 1 { 154.0 } else { 150.0 }
+    let wx = cx - wall_w * 0.5
+    let wy = base_y - wall_h
+
+    if bloom_pass {
+        if active || hovered {
+            let ga = if active { 0.42 } else { 0.28 }
+            g.color(b2d.hex(0xFFE07D).with_alpha(ga))
+            draw_light(mut g, glow, cx, wy + 54.0, 150.0)
+        }
+        // Lit windows bloom at night
+        draw_mini_window(mut g, wx + 22.0, wy + 26.0, 44.0, 38.0, nt, true)
+        draw_mini_window(mut g, wx + wall_w - 66.0, wy + 26.0, 44.0, 38.0, nt, true)
+        if idx == 2 {
+            draw_mini_window(mut g, cx - 22.0, wy + 26.0, 44.0, 38.0, nt, true)
+        }
+        draw_mini_window(mut g, wx + 22.0, base_y - 62.0, 42.0, 38.0, nt, true)
+        draw_mini_window(mut g, wx + wall_w - 64.0, base_y - 62.0, 42.0, 38.0, nt, true)
+        return
+    }
+
+    // Soft ground shadow
+    g.color(b2d.hex(0x3B4A42).with_alpha(0.16))
+    g.ellipse(cx, 520.0, 126.0, 14.0)
+
+    // Active / hover soft golden halo outline behind house
+    if active || hovered {
+        let pulse = 0.85 + 0.15 * std.f32.sin(w.time * 3.5)
+        g.color(b2d.hex(0xFFD85E).with_alpha(if active { 0.55 * pulse } else { 0.40 }))
+        g.round_rect(wx - 8.0, wy - 8.0, wall_w + 16.0, wall_h + 14.0, 18.0)
+    }
+
+    // Little cozy chimney (for Cottage, Farmhouse, Bungalow)
+    if idx != 2 {
+        let chim_x = if idx == 0 { wx + 32.0 } else { wx + wall_w - 58.0 }
+        g.color(lerp_color(pal.roof, b2d.hex(0x6D4A4E), 0.25))
+        g.round_rect(chim_x, wy - 76.0, 26.0, 56.0, 4.0)
+        g.color(b2d.hex(0xFFFBF5))
+        g.round_rect(chim_x - 3.0, wy - 80.0, 32.0, 8.0, 3.0)
+    }
+
+    // Main pastel walls
+    let wall_col = lerp_color(pal.siding, b2d.hex(0x524A6B), nt * 0.30)
+    g.color(wall_col)
+    g.round_rect(wx, wy, wall_w, wall_h, 12.0)
+
+    // Horizontal siding accents
+    g.color(b2d.hex(0xFFFFFF).with_alpha(0.22))
+    g.rect(wx + 6.0, wy + wall_h * 0.5, wall_w - 12.0, 4.0)
+
+    // Distinct Rooftop styles for each of the 4 houses!
+    let roof_col = lerp_color(pal.roof, b2d.hex(0x4A3A59), nt * 0.28)
+    let trim_col = lerp_color(b2d.hex(0xFFFBF5), b2d.hex(0xD8D2E8), nt * 0.28)
+    match idx {
+        0 => {
+            // House 0: Classic Peachy Cottage pitched roof
+            g.color(roof_col)
+            g.triangle(wx - 20.0, wy + 8.0, cx, wy - 78.0, wx + wall_w + 20.0, wy + 8.0)
+            g.color(trim_col)
+            g.round_rect(wx - 16.0, wy + 2.0, wall_w + 32.0, 10.0, 5.0)
+            // Cute attic round window
+            g.color(trim_col)
+            g.circle(cx, wy - 32.0, 15.0)
+            g.color(lerp_color(b2d.hex(0xCBEFFF), b2d.hex(0xFFE496), nt))
+            g.circle(cx, wy - 32.0, 11.0)
+        }
+        1 => {
+            // House 1: Mint Farmhouse with cozy barn/gambrel roof!
+            g.color(roof_col)
+            g.round_rect(wx - 14.0, wy - 44.0, wall_w + 28.0, 52.0, 14.0)
+            g.triangle(wx - 10.0, wy - 38.0, cx, wy - 86.0, wx + wall_w + 10.0, wy - 38.0)
+            g.color(trim_col)
+            g.round_rect(wx - 16.0, wy + 2.0, wall_w + 32.0, 10.0, 5.0)
+            // Cute barn cross-shutter attic window
+            g.color(trim_col)
+            g.round_rect(cx - 16.0, wy - 44.0, 32.0, 28.0, 5.0)
+            g.color(lerp_color(b2d.hex(0xCBEFFF), b2d.hex(0xFFE496), nt))
+            g.round_rect(cx - 12.0, wy - 40.0, 24.0, 20.0, 3.0)
+        }
+        2 => {
+            // House 2: Lavender City Townhouse with scalloped crown trim & arched dormer!
+            g.color(roof_col)
+            g.round_rect(wx - 10.0, wy - 36.0, wall_w + 20.0, 44.0, 12.0)
+            g.circle(cx, wy - 36.0, 34.0)
+            g.color(trim_col)
+            g.round_rect(wx - 12.0, wy - 2.0, wall_w + 24.0, 9.0, 4.0)
+            g.color(lerp_color(b2d.hex(0xCBEFFF), b2d.hex(0xFFE496), nt))
+            g.circle(cx, wy - 32.0, 16.0)
+            g.color(trim_col)
+            g.line_width(3.0)
+            g.circle_line(cx, wy - 32.0, 16.0)
+        }
+        _ => {
+            // House 3: Sunny Bungalow with wide overhanging gable + little porch roof
+            g.color(roof_col)
+            g.triangle(wx - 24.0, wy + 12.0, cx, wy - 66.0, wx + wall_w + 24.0, wy + 12.0)
+            g.color(trim_col)
+            g.round_rect(wx - 20.0, wy + 6.0, wall_w + 40.0, 10.0, 5.0)
+            // Little sunflower crest on gable
+            g.color(b2d.hex(0xFFD85E))
+            g.circle(cx, wy - 26.0, 12.0)
+            g.color(b2d.hex(0x9E6B47))
+            g.circle(cx, wy - 26.0, 6.0)
+        }
+    }
+
+    // Windows (2nd floor + 1st floor)
+    draw_mini_window(mut g, wx + 22.0, wy + 26.0, 44.0, 38.0, nt, false)
+    draw_mini_window(mut g, wx + wall_w - 66.0, wy + 26.0, 44.0, 38.0, nt, false)
+    if idx == 2 {
+        draw_mini_window(mut g, cx - 22.0, wy + 26.0, 44.0, 38.0, nt, false)
+    }
+    draw_mini_window(mut g, wx + 22.0, base_y - 62.0, 42.0, 38.0, nt, false)
+    draw_mini_window(mut g, wx + wall_w - 64.0, base_y - 62.0, 42.0, 38.0, nt, false)
+
+    // Cute flower boxes under downstairs windows
+    let fbox_col = lerp_color(pal.accent, b2d.hex(0x52405A), nt * 0.25)
+    g.color(fbox_col)
+    g.round_rect(wx + 18.0, base_y - 22.0, 50.0, 9.0, 3.0)
+    g.round_rect(wx + wall_w - 68.0, base_y - 22.0, 50.0, 9.0, 3.0)
+    g.color(b2d.hex(0xF69BB0))
+    g.circle(wx + 30.0, base_y - 25.0, 4.5)
+    g.circle(wx + 44.0, base_y - 26.0, 4.5)
+    g.circle(wx + 56.0, base_y - 25.0, 4.5)
+    g.circle(wx + wall_w - 56.0, base_y - 25.0, 4.5)
+    g.circle(wx + wall_w - 43.0, base_y - 26.0, 4.5)
+    g.circle(wx + wall_w - 30.0, base_y - 25.0, 4.5)
+
+    // Front Door + little porch step
+    let door_col = lerp_color(pal.accent, b2d.hex(0x4E3D59), nt * 0.25)
+    g.color(trim_col)
+    g.round_rect(cx - 24.0, base_y - 66.0, 48.0, 66.0, 12.0)
+    g.color(door_col)
+    g.round_rect(cx - 20.0, base_y - 62.0, 40.0, 62.0, 10.0)
+    // Door window + brass knob
+    g.color(lerp_color(b2d.hex(0xD8F2FF), b2d.hex(0xFFE699), nt))
+    g.circle(cx, base_y - 42.0, 9.0)
+    g.color(b2d.hex(0xFFD85E))
+    g.circle(cx + 12.0, base_y - 24.0, 3.5)
+    // Porch step
+    g.color(trim_col)
+    g.round_rect(cx - 32.0, base_y - 6.0, 64.0, 8.0, 3.0)
+
+    // Cozy shrubs flanking each house
+    let bush_col = lerp_color(b2d.hex(0x82C994), b2d.hex(0x3D6352), nt * 0.45)
+    g.color(bush_col)
+    g.circle(wx - 4.0, base_y - 8.0, 16.0)
+    g.circle(wx + 10.0, base_y - 5.0, 12.0)
+    g.circle(wx + wall_w + 4.0, base_y - 8.0, 16.0)
+    g.circle(wx + wall_w - 10.0, base_y - 5.0, 12.0)
+
+    // Active House Golden Star Badge at Roof Peak!
+    if active {
+        let star_y = wy - (if idx == 1 { 96.0 } else if idx == 2 { 80.0 } else if idx == 3 { 78.0 } else { 90.0 })
+        let bob = std.f32.sin(w.time * 3.0) * 3.0
+        g.color(b2d.hex(0xFFFBF5))
+        g.circle(cx, star_y + bob, 20.0)
+        g.line_width(3.0)
+        g.color(b2d.hex(0xF2C14E))
+        g.circle_line(cx, star_y + bob, 20.0)
+        draw_star(mut g, cx, star_y + bob, 13.5, b2d.hex(0xFFCA3A))
+    }
+
+    // Mini Family Portrait Tray right below each house!
+    let tray_w: f32 = 246.0
+    let tray_h: f32 = if count_in_house(w, idx) > 5 { 96.0 } else { 58.0 }
+    let tray_x = cx - tray_w * 0.5
+    let tray_y = 556.0 + lift * 0.5
+
+    g.color(b2d.hex(0x3A2E4D).with_alpha(0.16))
+    g.round_rect(tray_x + 3.0, tray_y + 4.0, tray_w, tray_h, 20.0)
+    g.color(b2d.hex(0xFFFBF5).with_alpha(0.96))
+    g.round_rect(tray_x, tray_y, tray_w, tray_h, 20.0)
+    g.line_width(if active || hovered { 3.5 } else { 2.5 })
+    g.color(if active { b2d.hex(0xF2C14E) } else if hovered { pal.accent } else { pal.accent.with_alpha(0.70) })
+    g.rect_line(tray_x, tray_y, tray_w, tray_h, 20.0)
+
+    // Draw mini portrait circles for every member of this household!
+    let cnt = std.num.min(count_in_house(w, idx), MAX_FAMILY.to_u32())
+    if cnt <= 5 {
+        let step: f32 = 44.0
+        let start_x = cx - ((cnt.to_f32() - 1.0) * step) * 0.5
+        for pi in 0..cnt {
+            let px = start_x + pi.to_f32() * step
+            let py = tray_y + tray_h * 0.5
+            g.color(lerp_color(pal.siding, b2d.hex(0xFFFFFF), 0.55))
+            g.circle(px, py, 19.0)
+            g.line_width(2.0)
+            g.color(pal.accent.with_alpha(0.55))
+            g.circle_line(px, py, 19.0)
+            draw_person_head_mini(mut g, street_member(w, idx, pi), px, py + 1.0, 0.78)
+        }
+    } else {
+        // 2 neat rows: 5 on top row, remainder centered on bottom row
+        let top_n: u32 = 5
+        let bot_n: u32 = cnt - 5
+        let step: f32 = 44.0
+        let top_x0 = cx - ((top_n.to_f32() - 1.0) * step) * 0.5
+        for pi in 0..top_n {
+            let px = top_x0 + pi.to_f32() * step
+            let py = tray_y + 26.0
+            g.color(lerp_color(pal.siding, b2d.hex(0xFFFFFF), 0.55))
+            g.circle(px, py, 18.0)
+            g.line_width(2.0)
+            g.color(pal.accent.with_alpha(0.55))
+            g.circle_line(px, py, 18.0)
+            draw_person_head_mini(mut g, street_member(w, idx, pi), px, py + 1.0, 0.74)
+        }
+        let bot_x0 = cx - ((bot_n.to_f32() - 1.0) * step) * 0.5
+        for bi in 0..bot_n {
+            let pi = 5 + bi
+            let px = bot_x0 + bi.to_f32() * step
+            let py = tray_y + 70.0
+            g.color(lerp_color(pal.siding, b2d.hex(0xFFFFFF), 0.55))
+            g.circle(px, py, 18.0)
+            g.line_width(2.0)
+            g.color(pal.accent.with_alpha(0.55))
+            g.circle_line(px, py, 18.0)
+            draw_person_head_mini(mut g, street_member(w, idx, pi), px, py + 1.0, 0.74)
+        }
+    }
+}
+
+pub fn draw_street_scene(mut g: b2d.Game, w: World, glow: b2d.Image, bloom_pass: bool) needs { b2d.Host } {
+    let nt = w.night_t
+
+    if !bloom_pass {
+        // Soft rolling storybook hills in background
+        let hill_far = lerp_color(b2d.hex(0xB9E2C4), b2d.hex(0x3B4B6B), nt)
+        let hill_near = lerp_color(b2d.hex(0x9FD8AE), b2d.hex(0x31455C), nt)
+        g.color(hill_far)
+        g.ellipse(240.0, 446.0, 360.0, 110.0)
+        g.ellipse(820.0, 450.0, 420.0, 115.0)
+        g.ellipse(1220.0, 444.0, 300.0, 100.0)
+        g.color(hill_near)
+        g.ellipse(540.0, 474.0, 460.0, 96.0)
+        g.ellipse(1060.0, 476.0, 400.0, 94.0)
+
+        // Neighborhood lawn
+        let lawn = lerp_color(b2d.hex(0x96D69B), b2d.hex(0x2F4D47), nt)
+        g.color(lawn)
+        g.rect(0.0, 454.0, W, 94.0)
+
+        // Cozy cream sidewalk
+        let walk = lerp_color(b2d.hex(0xF5E9D6), b2d.hex(0x78748C), nt)
+        g.color(walk)
+        g.rect(0.0, 520.0, W, 38.0)
+        g.color(lerp_color(b2d.hex(0xDFCBB0), b2d.hex(0x5E5B73), nt))
+        g.rect(0.0, 554.0, W, 5.0)
+
+        // Warm pastel neighborhood street + dashed center line
+        let road = lerp_color(b2d.hex(0x8C8A9E), b2d.hex(0x37384E), nt)
+        g.color(road)
+        g.rect(0.0, 559.0, W, 128.0)
+        g.color(lerp_color(b2d.hex(0xFFF3C4), b2d.hex(0x9E96B0), nt))
+        for d in 0..14u32 {
+            g.round_rect(26.0 + d.to_f32() * 94.0, 618.0, 48.0, 7.0, 3.0)
+        }
+
+        // Foreground grass border
+        g.color(lawn)
+        g.rect(0.0, 684.0, W, 36.0)
+    }
+
+    // 3 Charming Street Lamps between the 4 houses
+    draw_street_lamp(mut g, 330.0, 536.0, nt, glow, bloom_pass)
+    draw_street_lamp(mut g, 640.0, 536.0, nt, glow, bloom_pass)
+    draw_street_lamp(mut g, 949.0, 536.0, nt, glow, bloom_pass)
+
+    // 4 Distinct Clickable Neighborhood Houses!
+    for i in 0..4u32 {
+        draw_neighborhood_house(mut g, w, i, glow, bloom_pass)
+    }
+}

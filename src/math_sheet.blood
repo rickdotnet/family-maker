@@ -1,0 +1,256 @@
+/// Cozy School Math Sheet Mini-Game: lined pastel notebook card with 2nd/3rd-grade problems & Gold Stars!
+namespace family_maker
+
+const MATH_CARD_X: f32 = 290.0
+const MATH_CARD_Y: f32 = 96.0
+const MATH_CARD_W: f32 = 700.0
+const MATH_CARD_H: f32 = 528.0
+
+pub fn make_math_game(problem_idx: u32) -> MathGame {
+    let m = MathGame {
+        open: false,
+        problem_idx,
+        a: 7, b: 5, is_sub: false, answer: 12,
+        c0: 11, c1: 12, c2: 14,
+        sheet_stars: 0,
+        wrong_btn: -1,
+        wrong_timer: 0.0,
+        celebrate_timer: 0.0,
+    }
+    load_math_problem(mut m, problem_idx)
+    m
+}
+
+pub fn load_math_problem(mut m: MathGame, idx: u32) {
+    m.problem_idx = idx % 12
+    // Friendly 2nd/3rd-grade addition & subtraction problems with 3 distinct plausible choices
+    match m.problem_idx {
+        0  => { m.a = 7;  m.b = 5; m.is_sub = false; m.answer = 12; m.c0 = 11; m.c1 = 12; m.c2 = 14 }
+        1  => { m.a = 14; m.b = 6; m.is_sub = true;  m.answer = 8;  m.c0 = 8;  m.c1 = 9;  m.c2 = 7  }
+        2  => { m.a = 8;  m.b = 9; m.is_sub = false; m.answer = 17; m.c0 = 16; m.c1 = 18; m.c2 = 17 }
+        3  => { m.a = 13; m.b = 5; m.is_sub = true;  m.answer = 8;  m.c0 = 7;  m.c1 = 8;  m.c2 = 9  }
+        4  => { m.a = 6;  m.b = 8; m.is_sub = false; m.answer = 14; m.c0 = 14; m.c1 = 13; m.c2 = 15 }
+        5  => { m.a = 15; m.b = 7; m.is_sub = true;  m.answer = 8;  m.c0 = 9;  m.c1 = 7;  m.c2 = 8  }
+        6  => { m.a = 9;  m.b = 7; m.is_sub = false; m.answer = 16; m.c0 = 15; m.c1 = 16; m.c2 = 17 }
+        7  => { m.a = 16; m.b = 9; m.is_sub = true;  m.answer = 7;  m.c0 = 7;  m.c1 = 8;  m.c2 = 6  }
+        8  => { m.a = 8;  m.b = 6; m.is_sub = false; m.answer = 14; m.c0 = 12; m.c1 = 14; m.c2 = 15 }
+        9  => { m.a = 12; m.b = 4; m.is_sub = true;  m.answer = 8;  m.c0 = 9;  m.c1 = 6;  m.c2 = 8  }
+        10 => { m.a = 9;  m.b = 5; m.is_sub = false; m.answer = 14; m.c0 = 14; m.c1 = 13; m.c2 = 16 }
+        _  => { m.a = 17; m.b = 8; m.is_sub = true;  m.answer = 9;  m.c0 = 8;  m.c1 = 9;  m.c2 = 10 }
+    }
+    m.wrong_btn = -1
+    m.wrong_timer = 0.0
+}
+
+fn math_choice(m: MathGame, i: u32) -> u32 {
+    if i == 0 { m.c0 } else if i == 1 { m.c1 } else { m.c2 }
+}
+
+fn math_in_rect(mx: f32, my: f32, x: f32, y: f32, w: f32, h: f32) -> bool {
+    mx >= x && mx <= x + w && my >= y && my <= y + h
+}
+
+pub fn step_math_sheet(mut w: World, dt: f32) {
+    if w.math.wrong_timer > 0.0 {
+        w.math.wrong_timer = std.f32.max(0.0, w.math.wrong_timer - dt)
+        if w.math.wrong_timer == 0.0 {
+            w.math.wrong_btn = -1
+        }
+    }
+    if w.math.celebrate_timer > 0.0 {
+        w.math.celebrate_timer = std.f32.max(0.0, w.math.celebrate_timer - dt)
+        if w.math.celebrate_timer == 0.0 && w.math.sheet_stars >= 3 {
+            w.math.sheet_stars = 0
+            load_math_problem(mut w.math, w.math.problem_idx + 1)
+        }
+    }
+}
+
+pub fn handle_math_input(mut w: World, mut g: b2d.Game, sfx: Sfx) needs { b2d.Host } {
+    if !w.math.open { return }
+    if g.pressed(.Escape) {
+        w.math.open = false
+        g.play(sfx.pop)
+        return
+    }
+    if !g.mouse_pressed(.Left) { return }
+    let m = g.mouse()
+    let mx = m.x
+    let my = m.y
+
+    // Close on clicking outside card or on X button
+    let close_x = MATH_CARD_X + MATH_CARD_W - 38.0
+    let close_y = MATH_CARD_Y + 38.0
+    if !math_in_rect(mx, my, MATH_CARD_X, MATH_CARD_Y, MATH_CARD_W, MATH_CARD_H)
+        || std.f32.hypot(mx - close_x, my - close_y) <= 22.0
+    {
+        w.math.open = false
+        g.play(sfx.pop)
+        return
+    }
+
+    if w.math.celebrate_timer > 0.0 { return }
+
+    // 3 big clickable pastel answer buttons
+    let btn_w: f32 = 176.0
+    let btn_h: f32 = 96.0
+    let btn_gap: f32 = 28.0
+    let btn_x0 = MATH_CARD_X + (MATH_CARD_W - (btn_w * 3.0 + btn_gap * 2.0)) * 0.5
+    let btn_y = MATH_CARD_Y + 382.0
+
+    for i in 0..3u32 {
+        let bx = btn_x0 + i.to_f32() * (btn_w + btn_gap)
+        if math_in_rect(mx, my, bx, btn_y, btn_w, btn_h) {
+            let picked = math_choice(w.math, i)
+            if picked == w.math.answer {
+                w.math.sheet_stars += 1
+                w.stars += 1
+                w.star_pulse = 1.0
+                g.play(sfx.chime)
+                spawn_burst(mut w, .Star, bx + btn_w * 0.5, btn_y + 20.0, 7, 3)
+
+                if w.math.sheet_stars >= 3 {
+                    // 3/3 sheet celebration! Bonus Gold Stars & Hearts!
+                    w.stars += 2
+                    w.hearts += 2
+                    w.heart_pulse = 1.0
+                    w.math.celebrate_timer = 1.4
+                    spawn_burst(mut w, .Star, MATH_CARD_X + MATH_CARD_W * 0.5, MATH_CARD_Y + 90.0, 12, 3)
+                    spawn_burst(mut w, .Heart, MATH_CARD_X + MATH_CARD_W * 0.5, MATH_CARD_Y + 120.0, 8, 0)
+                } else {
+                    load_math_problem(mut w.math, w.math.problem_idx + 1)
+                }
+            } else {
+                // Gentle soft boop, zero harshness!
+                w.math.wrong_btn = i.to_i32()
+                w.math.wrong_timer = 0.38
+                g.play(sfx.boop)
+            }
+            return
+        }
+    }
+}
+
+pub fn draw_math_overlay(mut g: b2d.Game, w: World) needs { b2d.Host } {
+    if !w.math.open { return }
+    let pal = get_palette(w.palette_idx)
+
+    // Soft pastel backdrop dim
+    g.color(b2d.hex(0x281F3D).with_alpha(0.50))
+    g.rect(0.0, 0.0, W, H)
+
+    // Drop shadow + cream lined notebook card
+    g.color(b2d.hex(0x3A2B4F).with_alpha(0.20))
+    g.round_rect(MATH_CARD_X + 6.0, MATH_CARD_Y + 9.0, MATH_CARD_W, MATH_CARD_H, 26.0)
+    g.color(b2d.hex(0xFFFDF7))
+    g.round_rect(MATH_CARD_X, MATH_CARD_Y, MATH_CARD_W, MATH_CARD_H, 26.0)
+
+    // Pastel blue ruled notebook lines
+    g.color(b2d.hex(0xD2EAFA).with_alpha(0.75))
+    for i in 0..10u32 {
+        let ly = MATH_CARD_Y + 132.0 + i.to_f32() * 38.0
+        g.rect(MATH_CARD_X + 18.0, ly, MATH_CARD_W - 36.0, 2.0)
+    }
+    // Soft pink vertical notebook margin line
+    g.color(b2d.hex(0xF8B8C8).with_alpha(0.72))
+    g.rect(MATH_CARD_X + 74.0, MATH_CARD_Y + 18.0, 2.5, MATH_CARD_H - 36.0)
+
+    // Card pastel border
+    g.line_width(4.0)
+    g.color(pal.accent)
+    g.rect_line(MATH_CARD_X, MATH_CARD_Y, MATH_CARD_W, MATH_CARD_H, 26.0)
+
+    // Cute spiral notebook binder rings along the top edge
+    for i in 0..9u32 {
+        let rx = MATH_CARD_X + 68.0 + i.to_f32() * 70.0
+        g.color(b2d.hex(0xE8DFD5))
+        g.circle(rx, MATH_CARD_Y + 18.0, 7.0)
+        g.color(b2d.hex(0x9C8EA8))
+        g.round_rect(rx - 4.0, MATH_CARD_Y - 12.0, 8.0, 30.0, 4.0)
+    }
+
+    // Close 'X' button
+    let close_x = MATH_CARD_X + MATH_CARD_W - 38.0
+    let close_y = MATH_CARD_Y + 38.0
+    g.color(b2d.hex(0xF28482))
+    g.circle(close_x, close_y, 19.0)
+    g.color(b2d.hex(0xFFFFFF))
+    g.line_width(3.5)
+    g.line(close_x - 7.0, close_y - 7.0, close_x + 7.0, close_y + 7.0)
+    g.line(close_x + 7.0, close_y - 7.0, close_x - 7.0, close_y + 7.0)
+
+    // Top 3-Star Progress Row
+    let star_y = MATH_CARD_Y + 84.0
+    let star_cx = MATH_CARD_X + MATH_CARD_W * 0.5
+    for i in 0..3u32 {
+        let sx = star_cx + (i.to_f32() - 1.0) * 86.0
+        let earned = i < w.math.sheet_stars
+        g.color(if earned { b2d.hex(0xFFF1B8) } else { b2d.hex(0xF4ECE3) })
+        g.circle(sx, star_y, 31.0)
+        if earned {
+            let pop_s = 23.0 + std.f32.sin(w.time * 4.0 + i.to_f32()) * 1.5
+            draw_star(mut g, sx, star_y, pop_s, b2d.hex(0xFFCA3A))
+            draw_star(mut g, sx - 2.0, star_y - 2.0, pop_s * 0.52, b2d.hex(0xFFF5B8))
+        } else {
+            draw_star(mut g, sx, star_y, 21.0, b2d.hex(0xDFD5C8))
+            draw_star(mut g, sx, star_y, 15.0, b2d.hex(0xFFFDF7))
+        }
+    }
+
+    // Center Equation Pastel Card
+    let eq_x = MATH_CARD_X + 106.0
+    let eq_y = MATH_CARD_Y + 158.0
+    let eq_w = MATH_CARD_W - 212.0
+    let eq_h: f32 = 178.0
+    g.color(b2d.hex(0xF3FBF7))
+    g.round_rect(eq_x, eq_y, eq_w, eq_h, 24.0)
+    g.line_width(3.5)
+    g.color(b2d.hex(0x8CD7B9))
+    g.rect_line(eq_x, eq_y, eq_w, eq_h, 24.0)
+
+    draw_star(mut g, eq_x + 34.0, eq_y + 32.0, 11.0, b2d.hex(0xFFD85E))
+    draw_heart(mut g, eq_x + eq_w - 34.0, eq_y + 32.0, 11.0, b2d.hex(0xF59AAA))
+
+    // Equation Text
+    let op = if w.math.is_sub { "-" } else { "+" }
+    let rhs = if w.math.celebrate_timer > 0.0 { "${w.math.answer}!" } else { "?" }
+    let eq_str = "${w.math.a} ${op} ${w.math.b} = ${rhs}"
+    g.font_size(68.0)
+    g.color(b2d.hex(0x4B3B58))
+    let text_x = eq_x + if w.math.a >= 10 { 54.0 } else { 74.0 }
+    g.text(eq_str, text_x, eq_y + 52.0)
+
+    // 3 Big Clickable Pastel Answer Buttons
+    let btn_w: f32 = 176.0
+    let btn_h: f32 = 96.0
+    let btn_gap: f32 = 28.0
+    let btn_x0 = MATH_CARD_X + (MATH_CARD_W - (btn_w * 3.0 + btn_gap * 2.0)) * 0.5
+    let btn_y = MATH_CARD_Y + 382.0
+
+    let fills: [b2d.Color; 3] = [b2d.hex(0xBCEAD5), b2d.hex(0xFFE799), b2d.hex(0xD8CCF4)]
+    let borders: [b2d.Color; 3] = [b2d.hex(0x6EC4A0), b2d.hex(0xE8B944), b2d.hex(0x9E84D6)]
+
+    for i in 0..3u32 {
+        let bx = btn_x0 + i.to_f32() * (btn_w + btn_gap)
+        let is_wrong = w.math.wrong_btn == i.to_i32() && w.math.wrong_timer > 0.0
+        let wobble = if is_wrong { std.f32.sin(w.time * 42.0) * 5.0 } else { 0.0 }
+        let draw_x = bx + wobble
+
+        g.color(b2d.hex(0x3A2B4F).with_alpha(0.12))
+        g.round_rect(draw_x + 3.0, btn_y + 5.0, btn_w, btn_h, 22.0)
+
+        let fill = if is_wrong { b2d.hex(0xFAD4D8) } else { fills[i.to_u64()] }
+        let border = if is_wrong { b2d.hex(0xE88D96) } else { borders[i.to_u64()] }
+        g.color(fill)
+        g.round_rect(draw_x, btn_y, btn_w, btn_h, 22.0)
+        g.line_width(3.5)
+        g.color(border)
+        g.rect_line(draw_x, btn_y, btn_w, btn_h, 22.0)
+
+        let val = math_choice(w.math, i)
+        g.font_size(48.0)
+        g.color(b2d.hex(0x463652))
+        let nx = draw_x + if val >= 10 { 58.0 } else { 72.0 }
+        g.text("${val}", nx, btn_y + 22.0)
+    }
+}

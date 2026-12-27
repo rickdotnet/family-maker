@@ -1,0 +1,372 @@
+/// Sunny Park scene renderer: Oak tree & swing, gingham picnic blanket, duck pond & bench, ice cream cart, puppy lawn, string lanterns & fireflies!
+namespace family_maker
+
+pub fn draw_park_back(mut g: b2d.Game, w: World, pal: HousePalette, glow: b2d.Image, bloom_pass: bool) needs { b2d.Host } {
+    let nt = w.night_t
+    let tint = b2d.hex(0x232442)
+
+    if !bloom_pass {
+        // Rolling sunny park meadow hills
+        g.color(lerp_color(b2d.hex(0xA6E09E), b2d.hex(0x27404F), nt))
+        g.ellipse(260.0, 498.0, 380.0, 96.0)
+        g.ellipse(760.0, 506.0, 440.0, 92.0)
+        g.ellipse(1150.0, 494.0, 300.0, 94.0)
+
+        // Main park grass lawn
+        g.color(lerp_color(b2d.hex(0x8FD48C), b2d.hex(0x213646), nt))
+        g.rect(0.0, 468.0, W, YARD_Y - 468.0 + 14.0)
+
+        // Soft sunlit grass patch in the middle
+        g.color(lerp_color(b2d.hex(0xA4E09C), b2d.hex(0x2A4354), nt))
+        g.ellipse(510.0, 558.0, 290.0, 46.0)
+        g.ellipse(1140.0, 566.0, 130.0, 34.0)
+
+        // Low pastel wooden park fence along the far back edge
+        let fence = lerp_color(b2d.hex(0xFFF6E8), b2d.hex(0x4E4E6E), nt)
+        g.color(fence)
+        g.rect(20.0, 462.0, 1240.0, 4.0)
+        g.rect(20.0, 476.0, 1240.0, 4.0)
+        for i in 0..38u64 {
+            let fx = 28.0 + i.to_f32() * 32.5
+            g.round_rect(fx, 454.0, 6.0, 32.0, 2.5)
+        }
+
+        // Cute scattered park bushes & wildflowers
+        let bush1 = lerp_color(b2d.hex(0x6FC078), b2d.hex(0x1E3640), nt)
+        let bush2 = lerp_color(b2d.hex(0x84D188), b2d.hex(0x26434D), nt)
+        let bxs: [f32; 5] = [44.0, 344.0, 626.0, 938.0, 1246.0]
+        for bx in bxs {
+            g.color(bush1)
+            g.circle(bx - 16.0, 476.0, 18.0)
+            g.circle(bx + 16.0, 478.0, 16.0)
+            g.color(bush2)
+            g.circle(bx, 470.0, 21.0)
+        }
+
+        // Sidewalk & Curb Road at bottom (matches Home so the Family Car drives smoothly along the road!)
+        g.color(lerp_color(b2d.hex(0xF5ECDC), b2d.hex(0x454463), nt))
+        g.rect(0.0, YARD_Y + 6.0, W, CURB_Y - YARD_Y - 6.0)
+        g.color(lerp_color(b2d.hex(0xDFD2BE), b2d.hex(0x363652), nt))
+        g.rect(0.0, CURB_Y - 5.0, W, 5.0)
+        for i in 0..16u64 {
+            g.rect(i.to_f32() * 84.0, YARD_Y + 6.0, 2.0, CURB_Y - YARD_Y - 11.0)
+        }
+
+        g.color(lerp_color(b2d.hex(0x6C6E85), b2d.hex(0x1E2036), nt))
+        g.rect(0.0, CURB_Y, W, H - CURB_Y)
+        g.color(lerp_color(b2d.hex(0xF4E3B2), b2d.hex(0x686888), nt))
+        for i in 0..16u64 {
+            g.round_rect(22.0 + i.to_f32() * 82.0, ROAD_Y, 44.0, 6.0, 3.0)
+        }
+
+        // Wildflowers dotted around the grass
+        let fxs: [f32; 8] = [66.0, 316.0, 356.0, 634.0, 744.0, 944.0, 1112.0, 1236.0]
+        let fys: [f32; 8] = [566.0, 526.0, 578.0, 568.0, 582.0, 518.0, 582.0, 540.0]
+        let fcols: [b2d.Color; 4] = [b2d.hex(0xF59AAA), b2d.hex(0xFFD86B), b2d.hex(0xB89CE8), b2d.hex(0x9EDBFF)]
+        for i in 0..8u64 {
+            g.color(lerp_color(b2d.hex(0x5AB06C), b2d.hex(0x284748), nt))
+            g.rect(fxs[i] - 1.2, fys[i] - 10.0, 2.4, 10.0)
+            g.color(lerp_color(fcols[i % 4], b2d.hex(0x6A6590), nt * 0.4))
+            g.circle(fxs[i], fys[i] - 12.0, 4.8)
+            g.color(b2d.hex(0xFFF6C2))
+            g.circle(fxs[i], fys[i] - 12.0, 1.9)
+        }
+
+        // ============================================================
+        // 1) BIG OAK TREE, COZY TREEHOUSE NOOK, SLIDE & SWING (LEFT)
+        // ============================================================
+        let trunk = lerp_color(b2d.hex(0xA67554), b2d.hex(0x423344), nt)
+        let trunk_hi = lerp_color(b2d.hex(0xBF8D68), b2d.hex(0x524056), nt)
+        // Shadow under oak tree
+        g.color(b2d.hex(0x2A3D32).with_alpha(0.18))
+        g.ellipse(196.0, 568.0, 134.0, 22.0)
+
+        // Trunk + sturdy branch extending right for swing
+        g.color(trunk)
+        g.round_rect(144.0, 336.0, 52.0, 224.0, 16.0)
+        g.triangle(130.0, 564.0, 152.0, 514.0, 174.0, 564.0)
+        g.triangle(170.0, 564.0, 190.0, 518.0, 212.0, 564.0)
+        // Horizontal swing branch
+        g.round_rect(178.0, 344.0, 118.0, 20.0, 10.0)
+        g.color(trunk_hi)
+        g.round_rect(152.0, 352.0, 14.0, 192.0, 7.0)
+
+        // Little wooden treehouse platform & mini slide on left of trunk
+        g.color(lerp_color(pal.wood, tint, nt * 0.45))
+        g.round_rect(108.0, 412.0, 94.0, 14.0, 5.0)
+        g.color(lerp_color(pal.wood_dark, tint, nt * 0.45))
+        g.rect(114.0, 384.0, 5.0, 30.0)
+        g.rect(144.0, 384.0, 5.0, 30.0)
+        g.rect(192.0, 384.0, 5.0, 30.0)
+        g.round_rect(110.0, 382.0, 90.0, 6.0, 3.0)
+        // Cute pastel play slide going down to TreeSlide spot (128, 566)
+        g.color(lerp_color(pal.accent, tint, nt * 0.4))
+        g.line_width(14.0)
+        g.line(122.0, 424.0, 96.0, 548.0)
+        g.color(lerp_color(b2d.hex(0xFFF6D6), tint, nt * 0.4))
+        g.line_width(8.0)
+        g.line(122.0, 424.0, 96.0, 548.0)
+        // Cozy tree stump seat at TreeSlide spot
+        g.color(trunk)
+        g.round_rect(110.0, 550.0, 36.0, 18.0, 6.0)
+        g.color(lerp_color(b2d.hex(0xE6C69C), tint, nt * 0.45))
+        g.ellipse(128.0, 550.0, 17.0, 5.5)
+
+        // Lush layered oak canopy
+        let leaf_d = lerp_color(b2d.hex(0x5BB372), b2d.hex(0x1E3D45), nt)
+        let leaf_m = lerp_color(b2d.hex(0x76CA84), b2d.hex(0x284D54), nt)
+        let leaf_l = lerp_color(b2d.hex(0x98DE9B), b2d.hex(0x366066), nt)
+        g.color(leaf_d)
+        g.circle(110.0, 316.0, 64.0)
+        g.circle(254.0, 318.0, 60.0)
+        g.circle(182.0, 266.0, 74.0)
+        g.color(leaf_m)
+        g.circle(136.0, 294.0, 56.0)
+        g.circle(230.0, 296.0, 52.0)
+        g.circle(182.0, 250.0, 62.0)
+        g.color(leaf_l)
+        g.circle(162.0, 240.0, 36.0)
+        g.circle(214.0, 268.0, 28.0)
+
+        // Hanging Wooden / Tire Swing from right branch (x = 238)
+        let swing_dx = std.f32.sin(w.time * 2.2) * 10.0
+        let sx = 238.0 + swing_dx
+        let sy = 516.0 - std.f32.abs(swing_dx) * 0.2
+        g.color(lerp_color(b2d.hex(0xD8BC92), tint, nt * 0.4))
+        g.line_width(3.0)
+        g.line(224.0, 356.0, sx - 16.0, sy)
+        g.line(252.0, 356.0, sx + 16.0, sy)
+        g.color(lerp_color(pal.wood_dark, tint, nt * 0.4))
+        g.round_rect(sx - 22.0, sy - 2.0, 44.0, 10.0, 4.0)
+
+        // ============================================================
+        // 2) PASTEL GINGHAM PICNIC BLANKET & BASKET (CENTER-LEFT)
+        // ============================================================
+        let px: f32 = 366.0
+        let py: f32 = 532.0
+        let pw: f32 = 240.0
+        let ph: f32 = 52.0
+        let check_a = lerp_color(pal.quilt_a, tint, nt * 0.45)
+        let check_b = lerp_color(b2d.hex(0xFFFDF8), tint, nt * 0.45)
+        g.color(b2d.hex(0x2D3E32).with_alpha(0.16))
+        g.round_rect(px + 3.0, py + 4.0, pw, ph, 10.0)
+        g.color(check_b)
+        g.round_rect(px, py, pw, ph, 10.0)
+        // Gingham check pattern
+        g.color(check_a.with_alpha(0.65))
+        for col in 0..8u64 {
+            for row in 0..2u64 {
+                if (col + row) % 2 == 0 {
+                    g.rect(px + 8.0 + col.to_f32() * 28.0, py + 6.0 + row.to_f32() * 20.0, 26.0, 18.0)
+                }
+            }
+        }
+        g.line_width(3.0)
+        g.color(check_a)
+        g.rect_line(px, py, pw, ph, 10.0)
+
+        // Woven Picnic Basket & Lemonade Pitcher at back edge of blanket
+        g.color(lerp_color(b2d.hex(0xD9A874), tint, nt * 0.45))
+        g.round_rect(472.0, 514.0, 38.0, 24.0, 6.0)
+        g.color(lerp_color(b2d.hex(0xB8824E), tint, nt * 0.45))
+        g.line_width(3.0)
+        g.arc(491.0, 516.0, 13.0, 3.14159, 6.28318)
+        g.color(check_a)
+        g.round_rect(470.0, 512.0, 42.0, 6.0, 3.0)
+        // Lemonade pitcher + plate of strawberries
+        g.color(lerp_color(b2d.hex(0xFFE57F), tint, nt * 0.35))
+        g.round_rect(518.0, 520.0, 14.0, 18.0, 4.0)
+        g.color(b2d.hex(0xFFFFFF).with_alpha(0.75))
+        g.ellipse(452.0, 534.0, 12.0, 5.0)
+        g.color(b2d.hex(0xF28482))
+        g.circle(448.0, 532.0, 3.5)
+        g.circle(455.0, 531.0, 3.5)
+
+        // ============================================================
+        // 3) WOODEN PARK BENCH & SHIMMERING DUCK POND (CENTER-RIGHT)
+        // ============================================================
+        // Wooden Park Bench at x = 656..772
+        let bench_wood = lerp_color(b2d.hex(0xC9976B), tint, nt * 0.45)
+        let bench_iron = lerp_color(b2d.hex(0x52526B), tint, nt * 0.4)
+        g.color(b2d.hex(0x283530).with_alpha(0.16))
+        g.ellipse(714.0, 544.0, 62.0, 8.0)
+        g.color(bench_iron)
+        g.round_rect(662.0, 508.0, 6.0, 36.0, 2.0)
+        g.round_rect(760.0, 508.0, 6.0, 36.0, 2.0)
+        g.color(bench_wood)
+        g.round_rect(656.0, 506.0, 116.0, 10.0, 4.0)
+        g.round_rect(656.0, 519.0, 116.0, 9.0, 4.0)
+        g.round_rect(654.0, 530.0, 120.0, 9.0, 4.0)
+
+        // Shimmering Duck Pond (x = 842, y = 558)
+        g.color(lerp_color(b2d.hex(0xD8CBB8), b2d.hex(0x3D415A), nt))
+        g.ellipse(846.0, 558.0, 96.0, 36.0)
+        g.color(lerp_color(b2d.hex(0x88D4F5), b2d.hex(0x2A4870), nt))
+        g.ellipse(846.0, 558.0, 88.0, 31.0)
+        // Soft water shimmer ripples
+        let rip = std.f32.sin(w.time * 2.0) * 6.0
+        g.color(lerp_color(b2d.hex(0xCCF0FF), b2d.hex(0x5A84B8), nt).with_alpha(0.65))
+        g.round_rect(804.0 + rip, 548.0, 32.0, 3.5, 2.0)
+        g.round_rect(856.0 - rip, 566.0, 28.0, 3.5, 2.0)
+
+        // Lily pads + pink lotus flower
+        g.color(lerp_color(b2d.hex(0x6CC484), b2d.hex(0x244C4B), nt))
+        g.ellipse(786.0, 556.0, 14.0, 6.5)
+        g.ellipse(904.0, 550.0, 13.0, 6.0)
+        g.color(lerp_color(b2d.hex(0xF7A6BE), b2d.hex(0x7B567A), nt * 0.45))
+        g.circle(904.0, 547.0, 4.5)
+        g.color(b2d.hex(0xFFE57F))
+        g.circle(904.0, 547.0, 2.0)
+
+        // Two adorable swimming yellow ducks bobbing in the pond!
+        let d1x = 836.0 + std.f32.sin(w.time * 0.9) * 18.0
+        let d1y = 552.0 + std.f32.sin(w.time * 2.8) * 2.0
+        draw_park_duck(mut g, d1x, d1y, 1.0, nt)
+        let d2x = 876.0 + std.f32.sin(w.time * 0.9 + 1.8) * 14.0
+        let d2y = 562.0 + std.f32.sin(w.time * 2.8 + 1.2) * 2.0
+        draw_park_duck(mut g, d2x, d2y, 0.78, nt)
+
+        // ============================================================
+        // 4) STRIPED PASTEL ICE CREAM CART (RIGHT)
+        // ============================================================
+        let icx: f32 = 1004.0
+        let icy: f32 = 556.0
+        // Shadow
+        g.color(b2d.hex(0x283530).with_alpha(0.18))
+        g.ellipse(icx + 48.0, icy + 4.0, 54.0, 9.0)
+        // Awning poles
+        g.color(lerp_color(b2d.hex(0xFFFFFF), tint, nt * 0.4))
+        g.rect(icx + 8.0, icy - 92.0, 5.0, 56.0)
+        g.rect(icx + 82.0, icy - 92.0, 5.0, 56.0)
+        // Cart body
+        g.color(lerp_color(b2d.hex(0xFFFBF2), tint, nt * 0.42))
+        g.round_rect(icx, icy - 44.0, 94.0, 40.0, 10.0)
+        g.color(lerp_color(pal.accent, tint, nt * 0.42))
+        g.round_rect(icx + 6.0, icy - 38.0, 82.0, 12.0, 5.0)
+        // Ice cream tubs peeking behind counter
+        g.color(b2d.hex(0xF7A6BE))
+        g.circle(icx + 26.0, icy - 46.0, 7.0)
+        g.color(b2d.hex(0x9EE0BE))
+        g.circle(icx + 44.0, icy - 46.0, 7.0)
+        g.color(b2d.hex(0xFFE58F))
+        g.circle(icx + 62.0, icy - 46.0, 7.0)
+        // Big cart wheel
+        g.color(lerp_color(b2d.hex(0x52485E), tint, nt * 0.3))
+        g.circle(icx + 28.0, icy - 2.0, 15.0)
+        g.color(b2d.hex(0xFFF4E6))
+        g.circle(icx + 28.0, icy - 2.0, 8.0)
+        // Striped pastel awning
+        for s in 0..5u64 {
+            g.color(if s % 2 == 0 { lerp_color(pal.accent, tint, nt * 0.4) } else { lerp_color(b2d.hex(0xFFFDF8), tint, nt * 0.4) })
+            g.round_rect(icx - 4.0 + s.to_f32() * 20.4, icy - 102.0, 21.0, 22.0, 6.0)
+        }
+        // Cute giant Ice Cream Cone sign on top of awning
+        g.color(b2d.hex(0xE8B476))
+        g.triangle(icx + 40.0, icy - 106.0, icx + 54.0, icy - 106.0, icx + 47.0, icy - 88.0)
+        g.color(b2d.hex(0xF7A6BE))
+        g.circle(icx + 47.0, icy - 110.0, 9.0)
+        g.color(b2d.hex(0x9EE0BE))
+        g.circle(icx + 47.0, icy - 118.0, 7.0)
+
+        // ============================================================
+        // 5) PUPPY FETCH LAWN (FAR RIGHT) — Bright Ball & Chew Bone!
+        // ============================================================
+        // Pastel striped ball
+        g.color(b2d.hex(0xF28482))
+        g.circle(1224.0, 532.0, 11.0)
+        g.color(b2d.hex(0xFFD86B))
+        g.ellipse(1224.0, 532.0, 11.0, 4.0)
+        g.color(b2d.hex(0xFFFFFF).with_alpha(0.75))
+        g.circle(1221.0, 528.0, 2.5)
+        // Cute chew bone on grass
+        draw_bone(mut g, 1156.0, 538.0, 12.0, lerp_color(b2d.hex(0xFFF8E8), tint, nt * 0.3))
+
+        // Tall wooden lantern post between pond & ice cream cart
+        g.color(lerp_color(pal.wood_dark, tint, nt * 0.45))
+        g.rect(948.0, 356.0, 8.0, 198.0)
+        g.round_rect(942.0, 352.0, 20.0, 8.0, 4.0)
+    }
+
+    // ============================================================
+    // 6) STRING LANTERNS OVER PICNIC & POND (Glow warmly at night!)
+    // ============================================================
+    let lcols: [b2d.Color; 5] = [
+        b2d.hex(0xFFE082), b2d.hex(0xF7A6BE), b2d.hex(0x9EE0BE), b2d.hex(0xA6D8FF), b2d.hex(0xFFE082)
+    ]
+    if !bloom_pass {
+        g.color(lerp_color(b2d.hex(0x5E5266), b2d.hex(0x3A3852), nt))
+        g.line_width(2.0)
+        for s in 0..9u64 {
+            let t0 = s.to_f32() / 9.0
+            let t1 = (s + 1).to_f32() / 9.0
+            let x0 = lerp(266.0, 950.0, t0)
+            let x1 = lerp(266.0, 950.0, t1)
+            let y0 = 356.0 + std.f32.sin(t0 * 3.14159) * 34.0
+            let y1 = 356.0 + std.f32.sin(t1 * 3.14159) * 34.0
+            g.line(x0, y0, x1, y1)
+        }
+    }
+    for i in 1..9u64 {
+        let t = i.to_f32() / 9.0
+        let lx = lerp(266.0, 950.0, t)
+        let ly = 362.0 + std.f32.sin(t * 3.14159) * 34.0
+        let col = lcols[i % 5]
+        if bloom_pass {
+            if nt > 0.10 {
+                g.blend(.Add)
+                g.color(col.with_alpha(0.65 * nt))
+                draw_light(mut g, glow, lx, ly, 46.0)
+                g.blend(.Alpha)
+            }
+        } else {
+            g.color(if nt > 0.2 { col } else { col.with_alpha(0.88) })
+            g.circle(lx, ly, 6.2)
+            g.color(b2d.hex(0xFFFFFF).with_alpha(0.75))
+            g.circle(lx - 1.5, ly - 1.5, 2.0)
+        }
+    }
+
+    // Treehouse & Ice Cream Cart warm lanterns at night
+    if bloom_pass && nt > 0.12 {
+        g.blend(.Add)
+        g.color(b2d.hex(0xFFE599).with_alpha(0.72 * nt))
+        draw_light(mut g, glow, 152.0, 396.0, 62.0)
+        draw_light(mut g, glow, 1052.0, 488.0, 68.0)
+        // Twinkling fireflies across the park meadow & duck pond!
+        for i in 0..14u64 {
+            let fi = i.to_f32()
+            let fx = 90.0 + fi * 82.0 + std.f32.sin(w.time * 1.1 + fi * 1.9) * 24.0
+            let fy = 456.0 + (i % 4).to_f32() * 28.0 + std.f32.cos(w.time * 1.5 + fi * 2.3) * 14.0
+            let tw = 0.45 + 0.55 * std.f32.sin(w.time * 3.8 + fi * 2.7)
+            g.color(b2d.hex(0xFFF394).with_alpha(tw * nt * 0.85))
+            draw_light(mut g, glow, fx, fy, 18.0 + tw * 10.0)
+        }
+        g.blend(.Alpha)
+    } else if !bloom_pass && nt > 0.18 {
+        // Crisp bright firefly dots in world pass
+        for i in 0..14u64 {
+            let fi = i.to_f32()
+            let fx = 90.0 + fi * 82.0 + std.f32.sin(w.time * 1.1 + fi * 1.9) * 24.0
+            let fy = 456.0 + (i % 4).to_f32() * 28.0 + std.f32.cos(w.time * 1.5 + fi * 2.3) * 14.0
+            let tw = 0.45 + 0.55 * std.f32.sin(w.time * 3.8 + fi * 2.7)
+            g.color(b2d.hex(0xFFF9B8).with_alpha(tw * nt))
+            g.circle(fx, fy, 2.8)
+        }
+    }
+}
+
+fn draw_park_duck(mut g: b2d.Game, x: f32, y: f32, s: f32, nt: f32) needs { b2d.Host } {
+    let body = lerp_color(b2d.hex(0xFFD85E), b2d.hex(0xA6925A), nt * 0.45)
+    let beak = lerp_color(b2d.hex(0xF59656), b2d.hex(0x9E6044), nt * 0.45)
+    g.push()
+    g.move_by(x, y)
+    g.scale(s, s)
+    g.color(body)
+    g.ellipse(0.0, 2.0, 11.0, 6.5)
+    g.circle(8.0, -5.0, 5.5)
+    g.color(beak)
+    g.triangle(12.5, -6.5, 18.0, -4.5, 12.5, -2.5)
+    g.color(b2d.hex(0x2E2226))
+    g.circle(9.5, -6.0, 1.3)
+    g.pop()
+}

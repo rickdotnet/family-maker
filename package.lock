@@ -1,0 +1,23 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "b2d"
+      url: "https://github.com/bjarneo/b2d.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.6.0"
+      commit: "3fe90e7118b235f9cdc8594ccc2288e276e24bc0"
+      hash: "blake3:f1934d341bd679146c2dfa1c7b016c2d120d6295ed51e29276e84c1658c18954"
+      deps: ["image"]
+      allow_ffi: true
+    }
+    LockedDep {
+      name: "image"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.22"
+      commit: "0d07ddcf89721ce27cff19f8a346029fc0f28937"
+      hash: "blake3:6e666691341a1532843ef5886159b703fc119ce0335d5c1684ff2fca79112ba9"
+      path: "pkg/image"
+    }
+  ]
+}

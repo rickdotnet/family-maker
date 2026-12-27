@@ -1,0 +1,102 @@
+/// Small b2d helpers: synthesized tones, radial glow image, and two-pass Gaussian bloom.
+namespace family_maker
+
+@derive(Copy)
+pub struct Tone {
+    from: f32 = 440.0
+    to: f32 = 440.0
+    long: f32 = 0.2
+    hard: f32 = 0.3
+    noise: f32 = 0.0
+    volume: f32 = 0.35
+}
+
+pub fn make_tone(mut g: b2d.Game, t: Tone) -> b2d.Sound needs { b2d.Host } {
+    let rate: f32 = 32000.0
+    let n = (t.long * rate).to_u64()
+    let data: Vec<i16> = Vec.with_capacity(n)
+    let dice = b2d.Random.new(11)
+    let at: f32 = 0.0
+    let hiss: f32 = 0.0
+    for i in 0..n {
+        let k = i.to_f32() / n.to_f32()
+        at += (t.from + (t.to - t.from) * k) / rate
+        at -= std.f32.floor(at)
+        let soft = std.f32.sin(at * 6.2831853)
+        let hard: f32 = if at < 0.5 { 0.65 } else { -0.65 }
+        hiss += (dice.range(-1.0, 1.0) - hiss) * std.f32.min(1.0, (t.from + (t.to - t.from) * k) / 4000.0 + 0.05)
+        let v = (soft + (hard - soft) * t.hard) * (1.0 - t.noise) + hiss * 1.4 * t.noise
+        let fade = std.f32.min(1.0, i.to_f32() / 90.0) * (1.0 - k) * (1.0 - k)
+        data.push((std.f32.max(-1.0, std.f32.min(1.0, v * fade * t.volume)) * 32000.0).to_i16())
+    }
+    g.make_sound(32000, 1, move data)
+}
+
+pub fn make_glow(mut g: b2d.Game) -> b2d.Image needs { b2d.Host } {
+    let px: Vec<u8> = Vec.with_capacity(128 * 128 * 4)
+    for y in 0..128u32 {
+        for x in 0..128u32 {
+            let far = std.f32.hypot(x.to_f32() - 63.5, y.to_f32() - 63.5) / 63.5
+            let k = std.f32.max(0.0, 1.0 - far)
+            for _ in 0..3u32 { px.push(255) }
+            px.push((k * k * 255.0).to_u8())
+        }
+    }
+    g.make_image(128, 128, move px).centered()
+}
+
+pub fn draw_light(mut g: b2d.Game, glow: b2d.Image, x: f32, y: f32, r: f32) needs { b2d.Host } {
+    g.place(glow, b2d.Place { x, y, sx: r / 64.0, sy: r / 64.0 })
+}
+
+pub struct Bloom { a: b2d.Canvas, b: b2d.Canvas, blur: b2d.Shader, w: f32, h: f32, part: f32 }
+
+pub fn Bloom.new(mut g: b2d.Game, w: f32, h: f32, part: f32) -> Bloom needs { b2d.Host } fails { b2d.Error } {
+    let (pw, ph) = ((w * part).to_u32(), (h * part).to_u32())
+    let blur = g.make_shader("
+vec4 pixel(vec4 color, vec2 uv) {
+    vec2 d = value(0).xy;
+    vec4 c = look(uv) * 0.196;
+    c += (look(uv + d * 1.41) + look(uv - d * 1.41)) * 0.297;
+    c += (look(uv + d * 3.29) + look(uv - d * 3.29)) * 0.094;
+    c += (look(uv + d * 5.18) + look(uv - d * 5.18)) * 0.0104;
+    return c;
+}
+")?
+    Bloom { a: g.make_canvas(pw, ph), b: g.make_canvas(pw, ph), blur, w: pw.to_f32(), h: ph.to_f32(), part }
+}
+
+pub fn Bloom.begin(b: Bloom, mut g: b2d.Game) needs { b2d.Host } {
+    g.begin_canvas(b.a)
+    g.clear(b2d.hex(0x000000))
+    g.scale(b.part, b.part)
+}
+
+pub fn Bloom.finish(b: Bloom, mut g: b2d.Game) needs { b2d.Host } {
+    g.end_canvas()
+    g.color(b2d.hex(0xFFFFFF))
+    for step in 1..3u32 {
+        let s = step.to_f32()
+        g.begin_canvas(b.b)
+        g.shader(b.blur)
+        g.shader_value(b.blur, 0, s / b.w, 0.0, 0.0, 0.0)
+        g.blend(.Replace)
+        g.image(b.a.image, 0.0, 0.0)
+        g.end_canvas()
+        g.begin_canvas(b.a)
+        g.shader(b.blur)
+        g.shader_value(b.blur, 0, 0.0, s / b.h, 0.0, 0.0)
+        g.blend(.Replace)
+        g.image(b.b.image, 0.0, 0.0)
+        g.end_canvas()
+    }
+    g.no_shader()
+    g.blend(.Alpha)
+}
+
+pub fn Bloom.show(b: Bloom, mut g: b2d.Game, strong: f32) needs { b2d.Host } {
+    g.color(b2d.hex(0xFFFFFF).with_alpha(strong))
+    g.blend(.Add)
+    g.place(b.a.image, b2d.Place { sx: 1.0 / b.part, sy: 1.0 / b.part })
+    g.blend(.Alpha)
+}

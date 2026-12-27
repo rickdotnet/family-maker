@@ -1,0 +1,1027 @@
+/// Cozy pastel palettes, smooth day/night color blending, backdrops, and cute character rendering.
+namespace family_maker
+
+pub fn clamp01(v: f32) -> f32 {
+    if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v }
+}
+
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+pub fn lerp_color(a: b2d.Color, b: b2d.Color, t: f32) -> b2d.Color {
+    let k = clamp01(t)
+    b2d.Color {
+        r: a.r + (b.r - a.r) * k
+        g: a.g + (b.g - a.g) * k
+        b: a.b + (b.b - a.b) * k
+        a: a.a + (b.a - a.a) * k
+    }
+}
+
+@derive(Copy)
+pub struct HousePalette {
+    siding: b2d.Color
+    siding_trim: b2d.Color
+    roof: b2d.Color
+    roof_dark: b2d.Color
+    bed_wall: b2d.Color
+    bath_wall: b2d.Color
+    kitchen_wall: b2d.Color
+    living_wall: b2d.Color
+    wood: b2d.Color
+    wood_dark: b2d.Color
+    accent: b2d.Color
+    car_body: b2d.Color
+    car_top: b2d.Color
+    quilt_a: b2d.Color
+    quilt_b: b2d.Color
+    sofa: b2d.Color
+    swatch: b2d.Color
+}
+
+pub fn get_palette(idx: u32) -> HousePalette {
+    match idx % 4 {
+        0 => HousePalette {
+            // 0: Peachy Cottage
+            siding:       b2d.hex(0xFAD4C0)
+            siding_trim:  b2d.hex(0xFFF6EC)
+            roof:         b2d.hex(0xE07A68)
+            roof_dark:    b2d.hex(0xBE5E50)
+            bed_wall:     b2d.hex(0xFFF3E6)
+            bath_wall:    b2d.hex(0xE4F6F0)
+            kitchen_wall: b2d.hex(0xFFF8E1)
+            living_wall:  b2d.hex(0xFCEBE4)
+            wood:         b2d.hex(0xC9976B)
+            wood_dark:    b2d.hex(0x9E6F49)
+            accent:       b2d.hex(0xF28482)
+            car_body:     b2d.hex(0xF28482)
+            car_top:      b2d.hex(0xFFD6CC)
+            quilt_a:      b2d.hex(0xF6A5A5)
+            quilt_b:      b2d.hex(0x9FD8CB)
+            sofa:         b2d.hex(0x92C9B1)
+            swatch:       b2d.hex(0xF28482)
+        }
+        1 => HousePalette {
+            // 1: Mint Dreamhouse
+            siding:       b2d.hex(0xBCEAD5)
+            siding_trim:  b2d.hex(0xFFFBF5)
+            roof:         b2d.hex(0xE58EA5)
+            roof_dark:    b2d.hex(0xC46C84)
+            bed_wall:     b2d.hex(0xFFF5F8)
+            bath_wall:    b2d.hex(0xE6F7FB)
+            kitchen_wall: b2d.hex(0xFFFBE6)
+            living_wall:  b2d.hex(0xEBFAF2)
+            wood:         b2d.hex(0xD2A679)
+            wood_dark:    b2d.hex(0xA67B52)
+            accent:       b2d.hex(0xE58EA5)
+            car_body:     b2d.hex(0x7EC8E3)
+            car_top:      b2d.hex(0xD4F1FA)
+            quilt_a:      b2d.hex(0xF4A8C0)
+            quilt_b:      b2d.hex(0xFFE08C)
+            sofa:         b2d.hex(0xF4A8C0)
+            swatch:       b2d.hex(0x8CD7B9)
+        }
+        2 => HousePalette {
+            // 2: Lavender Townhouse
+            siding:       b2d.hex(0xD8CCF4)
+            siding_trim:  b2d.hex(0xFDF9FF)
+            roof:         b2d.hex(0x8C6BB1)
+            roof_dark:    b2d.hex(0x6D4E91)
+            bed_wall:     b2d.hex(0xF7F1FF)
+            bath_wall:    b2d.hex(0xECF7FA)
+            kitchen_wall: b2d.hex(0xFFF4EC)
+            living_wall:  b2d.hex(0xFCEFF5)
+            wood:         b2d.hex(0xC2936E)
+            wood_dark:    b2d.hex(0x966B4B)
+            accent:       b2d.hex(0xA685E2)
+            car_body:     b2d.hex(0xFFD166)
+            car_top:      b2d.hex(0xFFF2C2)
+            quilt_a:      b2d.hex(0xB89CE8)
+            quilt_b:      b2d.hex(0xF7B2C4)
+            sofa:         b2d.hex(0xB89CE8)
+            swatch:       b2d.hex(0xB89CE8)
+        }
+        _ => HousePalette {
+            // 3: Sunny Buttercup
+            siding:       b2d.hex(0xFFE9A8)
+            siding_trim:  b2d.hex(0xFFFCF2)
+            roof:         b2d.hex(0x6BAED6)
+            roof_dark:    b2d.hex(0x4F8EB5)
+            bed_wall:     b2d.hex(0xFFF9E6)
+            bath_wall:    b2d.hex(0xE8F6EC)
+            kitchen_wall: b2d.hex(0xFFF3E4)
+            living_wall:  b2d.hex(0xF2F9F1)
+            wood:         b2d.hex(0xC99663)
+            wood_dark:    b2d.hex(0x9E6F40)
+            accent:       b2d.hex(0x6BAED6)
+            car_body:     b2d.hex(0x88D4AB)
+            car_top:      b2d.hex(0xD8F5E5)
+            quilt_a:      b2d.hex(0x89C4E1)
+            quilt_b:      b2d.hex(0xF8B195)
+            sofa:         b2d.hex(0x89C4E1)
+            swatch:       b2d.hex(0xFFD166)
+        }
+    }
+}
+
+pub fn skin_color(i: u32) -> b2d.Color {
+    match i % 5 {
+        0 => b2d.hex(0xFDE2D0)
+        1 => b2d.hex(0xF5CBA7)
+        2 => b2d.hex(0xE0AC82)
+        3 => b2d.hex(0xB97D55)
+        _ => b2d.hex(0x825138)
+    }
+}
+
+pub fn hair_color(i: u32) -> b2d.Color {
+    match i % 6 {
+        0 => b2d.hex(0x3D2B24)
+        1 => b2d.hex(0x7A4B31)
+        2 => b2d.hex(0xE6B85C)
+        3 => b2d.hex(0xC95B3C)
+        4 => b2d.hex(0xE88AB0)
+        _ => b2d.hex(0x9B82D8)
+    }
+}
+
+pub fn outfit_color(i: u32) -> b2d.Color {
+    match i % 6 {
+        0 => b2d.hex(0xF28482)
+        1 => b2d.hex(0x84D2B8)
+        2 => b2d.hex(0xB59AE8)
+        3 => b2d.hex(0xFFD166)
+        4 => b2d.hex(0x7CC6E8)
+        _ => b2d.hex(0xF7A8B8)
+    }
+}
+
+pub fn puppy_coat(i: u32) -> (b2d.Color, b2d.Color) {
+    match i % 6 {
+        0 => (b2d.hex(0xE8B97E), b2d.hex(0xC28B4E)) // Golden Tan
+        1 => (b2d.hex(0xFFF6EB), b2d.hex(0xD8C3AE)) // Cream White
+        2 => (b2d.hex(0x9E6B4B), b2d.hex(0x6E452C)) // Cocoa Brown
+        3 => (b2d.hex(0xC7CDD6), b2d.hex(0x8F98A6)) // Silver Grey
+        4 => (b2d.hex(0xF6AE72), b2d.hex(0xD67E44)) // Ginger Marmalade
+        _ => (b2d.hex(0x5B586E), b2d.hex(0x393649)) // Tuxedo Charcoal
+    }
+}
+
+pub fn draw_heart(mut g: b2d.Game, x: f32, y: f32, s: f32, col: b2d.Color) needs { b2d.Host } {
+    g.color(col)
+    g.circle(x - s * 0.34, y - s * 0.16, s * 0.38)
+    g.circle(x + s * 0.34, y - s * 0.16, s * 0.38)
+    g.triangle(x - s * 0.69, y - s * 0.04, x + s * 0.69, y - s * 0.04, x, y + s * 0.72)
+}
+
+pub fn draw_star(mut g: b2d.Game, x: f32, y: f32, r: f32, col: b2d.Color) needs { b2d.Host } {
+    g.color(col)
+    g.triangle(x, y - r, x - r * 0.34, y + r * 0.34, x + r * 0.34, y + r * 0.34)
+    g.triangle(x, y + r, x - r * 0.34, y - r * 0.34, x + r * 0.34, y - r * 0.34)
+    g.triangle(x - r, y, x + r * 0.34, y - r * 0.34, x + r * 0.34, y + r * 0.34)
+    g.triangle(x + r, y, x - r * 0.34, y - r * 0.34, x - r * 0.34, y + r * 0.34)
+}
+
+pub fn draw_cloud(mut g: b2d.Game, x: f32, y: f32, s: f32, col: b2d.Color) needs { b2d.Host } {
+    g.color(col)
+    g.circle(x - 24.0 * s, y + 4.0 * s, 18.0 * s)
+    g.circle(x, y - 6.0 * s, 25.0 * s)
+    g.circle(x + 26.0 * s, y + 3.0 * s, 19.0 * s)
+    g.round_rect(x - 36.0 * s, y + 2.0 * s, 74.0 * s, 20.0 * s, 10.0 * s)
+}
+
+/// Draws the neighborhood background outside the house & windows.
+pub fn draw_backdrop(mut g: b2d.Game, bg: Backdrop, night_t: f32, time: f32, glow: b2d.Image, bloom_pass: bool) needs { b2d.Host } {
+    match bg {
+        .Suburb => {
+            if !bloom_pass {
+                // Distant pastel rolling hills
+                g.color(lerp_color(b2d.hex(0xB8E0C2), b2d.hex(0x2D3C5C), night_t))
+                g.ellipse(260.0, 610.0, 460.0, 155.0)
+                g.ellipse(980.0, 615.0, 480.0, 175.0)
+                // Closer sunny hills
+                g.color(lerp_color(b2d.hex(0x9FD8A8), b2d.hex(0x23314D), night_t))
+                g.ellipse(620.0, 625.0, 560.0, 125.0)
+                g.ellipse(1210.0, 620.0, 320.0, 130.0)
+
+                // Cute pastel trees in the distance
+                let tree_xs: [f32; 5] = [32.0, 845.0, 955.0, 1140.0, 1245.0]
+                let tree_ys: [f32; 5] = [566.0, 540.0, 550.0, 544.0, 560.0]
+                for i in 0..5u64 {
+                    let tx = tree_xs[i]
+                    let ty = tree_ys[i]
+                    g.color(lerp_color(b2d.hex(0xA67C5B), b2d.hex(0x3B2F3A), night_t))
+                    g.round_rect(tx - 6.0, ty - 28.0, 12.0, 58.0, 4.0)
+                    let leaf = if i % 2 == 0 {
+                        lerp_color(b2d.hex(0x88CFA0), b2d.hex(0x2E4A52), night_t)
+                    } else {
+                        lerp_color(b2d.hex(0xA4DCA8), b2d.hex(0x37545C), night_t)
+                    }
+                    g.color(leaf)
+                    g.circle(tx, ty - 46.0, 28.0)
+                    g.circle(tx - 18.0, ty - 34.0, 20.0)
+                    g.circle(tx + 18.0, ty - 34.0, 20.0)
+                }
+            }
+        }
+        .City => {
+            // Soft pastel brownstones & skyline
+            let b_xs: [f32; 7] = [0.0, 120.0, 815.0, 915.0, 1020.0, 1125.0, 1210.0]
+            let b_ws: [f32; 7] = [110.0, 105.0, 105.0, 110.0, 110.0, 95.0, 90.0]
+            let b_hs: [f32; 7] = [250.0, 310.0, 290.0, 240.0, 325.0, 265.0, 220.0]
+            for i in 0..7u64 {
+                let bx = b_xs[i]
+                let bw = b_ws[i]
+                let bh = b_hs[i]
+                let by = YARD_Y - bh
+                let day_col = match i % 4 {
+                    0 => b2d.hex(0xE8C2CA)
+                    1 => b2d.hex(0xC9D8EC)
+                    2 => b2d.hex(0xF3DFC1)
+                    _ => b2d.hex(0xD6CCE8)
+                }
+                if !bloom_pass {
+                    g.color(lerp_color(day_col, b2d.hex(0x2B2C4A), night_t))
+                    g.round_rect(bx, by, bw, bh + 8.0, 6.0)
+                    g.color(lerp_color(b2d.hex(0xFFF6EE), b2d.hex(0x3D3E63), night_t))
+                    g.rect(bx - 3.0, by, bw + 6.0, 10.0)
+                }
+                let cols: u64 = 3
+                let rows: u64 = (bh / 46.0).to_u64()
+                for r in 0..rows {
+                    for c in 0..cols {
+                        let wx = bx + 14.0 + c.to_f32() * ((bw - 28.0) / 2.4)
+                        let wy = by + 24.0 + r.to_f32() * 40.0
+                        if wy < YARD_Y - 36.0 {
+                            let lit = (i + r * 2 + c) % 3 != 0
+                            if bloom_pass {
+                                if night_t > 0.15 && lit {
+                                    g.color(b2d.hex(0xFFD88A).with_alpha(0.65 * night_t))
+                                    g.round_rect(wx, wy, 16.0, 22.0, 3.0)
+                                }
+                            } else {
+                                let wcol = if lit {
+                                    lerp_color(b2d.hex(0xDFF2FA), b2d.hex(0xFFE39E), night_t)
+                                } else {
+                                    lerp_color(b2d.hex(0xCFE5F0), b2d.hex(0x3A3D5E), night_t)
+                                }
+                                g.color(wcol)
+                                g.round_rect(wx, wy, 16.0, 22.0, 3.0)
+                            }
+                        }
+                    }
+                }
+            }
+            if bloom_pass {
+                if night_t > 0.1 {
+                    g.blend(.Add)
+                    g.color(b2d.hex(0xFFE099).with_alpha(0.55 * night_t))
+                    draw_light(mut g, glow, 1236.0, 444.0, 88.0)
+                    g.blend(.Alpha)
+                }
+            } else {
+                g.color(lerp_color(b2d.hex(0x6E738A), b2d.hex(0x282B3E), night_t))
+                g.rect(1232.0, 448.0, 8.0, 140.0)
+                g.color(lerp_color(b2d.hex(0xFFF6D6), b2d.hex(0xFFE494), night_t))
+                g.circle(1236.0, 444.0, 12.0)
+            }
+        }
+        .Farm => {
+            if !bloom_pass {
+                g.color(lerp_color(b2d.hex(0xC9E4A6), b2d.hex(0x2A3B48), night_t))
+                g.ellipse(300.0, 615.0, 520.0, 145.0)
+                g.ellipse(1040.0, 608.0, 460.0, 160.0)
+                g.color(lerp_color(b2d.hex(0xB1D98A), b2d.hex(0x22333D), night_t))
+                g.ellipse(760.0, 632.0, 640.0, 118.0)
+
+                // Cute red barn & silo on the right hill
+                let bx: f32 = 960.0
+                let by: f32 = 412.0
+                g.color(lerp_color(b2d.hex(0xE8E2D5), b2d.hex(0x52576E), night_t))
+                g.round_rect(bx + 132.0, by - 26.0, 42.0, 152.0, 6.0)
+                g.color(lerp_color(b2d.hex(0xC96A5B), b2d.hex(0x57333C), night_t))
+                g.circle(bx + 153.0, by - 24.0, 21.0)
+                g.color(lerp_color(b2d.hex(0xD96559), b2d.hex(0x5E2E35), night_t))
+                g.round_rect(bx, by + 28.0, 138.0, 100.0, 4.0)
+                g.color(lerp_color(b2d.hex(0x8B4F47), b2d.hex(0x3D232A), night_t))
+                g.triangle(bx - 12.0, by + 32.0, bx + 69.0, by - 16.0, bx + 150.0, by + 32.0)
+                g.color(lerp_color(b2d.hex(0xFFF6EB), b2d.hex(0x7B7D96), night_t))
+                g.rect_line(bx + 44.0, by + 64.0, 50.0, 62.0, 2.0)
+                g.line_width(3.0)
+                g.line(bx + 46.0, by + 66.0, bx + 92.0, by + 124.0)
+                g.line(bx + 92.0, by + 66.0, bx + 46.0, by + 124.0)
+                g.round_rect(bx + 56.0, by + 36.0, 26.0, 18.0, 3.0)
+
+                // Wooden pasture fence
+                g.color(lerp_color(b2d.hex(0xD6B089), b2d.hex(0x4D4347), night_t))
+                g.rect(820.0, 540.0, 440.0, 6.0)
+                g.rect(820.0, 558.0, 440.0, 6.0)
+                for i in 0..9u64 {
+                    let fx = 835.0 + i.to_f32() * 52.0
+                    g.round_rect(fx, 530.0, 8.0, 46.0, 2.0)
+                }
+
+                // Sunflowers gently swaying
+                let sf_xs: [f32; 5] = [842.0, 898.0, 1152.0, 1206.0, 1248.0]
+                for i in 0..5u64 {
+                    let sx = sf_xs[i]
+                    let sway = std.f32.sin(time * 1.8 + i.to_f32() * 1.3) * 3.0
+                    g.color(lerp_color(b2d.hex(0x6FA868), b2d.hex(0x2B493B), night_t))
+                    g.line_width(4.0)
+                    g.line(sx, YARD_Y, sx + sway, YARD_Y - 40.0)
+                    g.color(lerp_color(b2d.hex(0xFFD154), b2d.hex(0x8E7944), night_t))
+                    g.circle(sx + sway, YARD_Y - 44.0, 12.0)
+                    g.color(lerp_color(b2d.hex(0x6E4730), b2d.hex(0x362626), night_t))
+                    g.circle(sx + sway, YARD_Y - 44.0, 6.0)
+                }
+            }
+        }
+    }
+}
+
+/// Draws a cute puppy centered at (x, y) where y is feet/ground level.
+pub fn draw_puppy(mut g: b2d.Game, p: Person, scale: f32, time: f32, sleeping: bool) needs { b2d.Host } {
+    let (coat, ear_col) = puppy_coat(p.hair_col)
+    let collar = outfit_color(p.outfit_col)
+    let wag = std.f32.sin(time * (if p.happy_timer > 0.0 { 18.0 } else { 9.0 }) + p.anim) * 0.35
+    let bob = if p.moving { std.f32.abs(std.f32.sin(p.anim * 8.0)) * 4.0 } else { 0.0 }
+
+    g.push()
+    g.move_by(p.x, p.y - bob * scale)
+    if p.held { g.turn(p.sway) }
+    g.scale(scale * p.facing, scale)
+
+    if !p.held {
+        g.color(b2d.hex(0x3A2B3A).with_alpha(0.16))
+        g.ellipse(0.0, 1.0, 22.0, 5.5)
+    }
+
+    // Wagging tail
+    g.push()
+    g.move_by(-16.0, -16.0)
+    g.turn(-0.5 + wag)
+    g.color(ear_col)
+    g.round_rect(-10.0, -3.5, 13.0, 7.0, 3.5)
+    g.pop()
+
+    if sleeping {
+        g.color(coat)
+        g.ellipse(0.0, -11.0, 21.0, 12.0)
+        g.circle(13.0, -16.0, 12.0)
+        g.color(ear_col)
+        g.ellipse(8.0, -13.0, 5.0, 8.0)
+        g.color(b2d.hex(0x3A2929))
+        g.line_width(2.0)
+        g.arc(17.0, -17.0, 3.0, 0.2, 2.9)
+        g.circle(23.0, -14.0, 2.2)
+    } else {
+        let leg_s = if p.moving { std.f32.sin(p.anim * 10.0) * 4.0 } else if p.held { std.f32.sin(time * 9.0) * 3.0 } else { 0.0 }
+        g.color(ear_col)
+        g.round_rect(-12.0 - leg_s * 0.5, -10.0, 6.5, 10.0, 3.0)
+        g.round_rect(6.0 + leg_s * 0.5, -10.0, 6.5, 10.0, 3.0)
+        g.color(coat)
+        g.round_rect(-7.0 + leg_s * 0.5, -10.0, 6.5, 10.0, 3.0)
+        g.round_rect(10.0 - leg_s * 0.5, -10.0, 6.5, 10.0, 3.0)
+
+        g.color(coat)
+        g.round_rect(-18.0, -24.0, 34.0, 18.0, 9.0)
+
+        g.color(collar)
+        g.round_rect(6.0, -24.0, 10.0, 7.0, 3.0)
+        g.color(b2d.hex(0xFFE066))
+        g.circle(15.0, -16.0, 3.0)
+
+        g.color(coat)
+        g.circle(14.0, -28.0, 13.5)
+        g.color(ear_col)
+        g.ellipse(7.0, -25.0, 5.5, 10.0)
+        g.color(b2d.hex(0xFFF6EC))
+        g.ellipse(22.0, -24.5, 6.5, 5.0)
+        g.color(b2d.hex(0x3D2B24))
+        g.circle(26.0, -26.0, 2.8)
+        g.color(b2d.hex(0x2E2226))
+        g.circle(18.0, -30.5, 2.4)
+        g.color(b2d.hex(0xFFFFFF))
+        g.circle(18.8, -31.3, 0.9)
+        g.color(b2d.hex(0xF799A8).with_alpha(0.55))
+        g.ellipse(16.0, -26.0, 3.5, 2.0)
+
+        match p.accessory {
+            .Bow => {
+                g.color(b2d.hex(0xF28482))
+                g.circle(9.0, -39.0, 4.0)
+                g.circle(15.0, -39.0, 4.0)
+                g.circle(12.0, -39.0, 2.5)
+            }
+            .Glasses => {
+                g.line_width(2.0)
+                g.color(b2d.hex(0x4E4259))
+                g.circle_line(18.0, -30.5, 4.8)
+                g.line(12.0, -30.5, 13.2, -30.5)
+            }
+            .Crown => {
+                g.color(b2d.hex(0xFFD166))
+                g.triangle(7.0, -39.0, 10.0, -47.0, 13.0, -39.0)
+                g.triangle(12.0, -39.0, 15.0, -48.0, 18.0, -39.0)
+                g.rect(7.0, -41.0, 11.0, 4.0)
+            }
+            _ => {}
+        }
+    }
+
+    g.pop()
+}
+
+/// Draws an adorable pastel Kitty centered at (x, y) where y is feet/ground level.
+pub fn draw_kitty(mut g: b2d.Game, p: Person, scale: f32, time: f32, sleeping: bool) needs { b2d.Host } {
+    let (coat, accent_col) = puppy_coat(p.hair_col)
+    let collar = outfit_color(p.outfit_col)
+    let swish = std.f32.sin(time * (if p.happy_timer > 0.0 { 11.0 } else { 4.8 }) + p.anim) * 0.28
+    let bob = if p.moving { std.f32.abs(std.f32.sin(p.anim * 8.0)) * 3.5 } else { 0.0 }
+
+    g.push()
+    g.move_by(p.x, p.y - bob * scale)
+    if p.held { g.turn(p.sway) }
+    g.scale(scale * p.facing, scale)
+
+    if !p.held {
+        g.color(b2d.hex(0x3A2B3A).with_alpha(0.15))
+        g.ellipse(0.0, 1.0, 21.0, 5.2)
+    }
+
+    // Upright curled cat tail
+    g.push()
+    g.move_by(-15.0, -17.0)
+    g.turn(-0.22 + swish)
+    g.color(accent_col)
+    g.round_rect(-4.5, -24.0, 6.5, 25.0, 3.2)
+    g.circle(-7.0, -23.0, 4.2)
+    g.pop()
+
+    if sleeping {
+        // Curled-up sleepy kitty loaf
+        g.color(coat)
+        g.ellipse(0.0, -10.5, 20.0, 11.5)
+        g.circle(12.0, -15.5, 11.5)
+        // Pointy cat ears
+        g.triangle(3.0, -21.0, 7.0, -32.0, 12.5, -24.0)
+        g.triangle(12.0, -24.0, 17.5, -32.5, 21.0, -21.0)
+        g.color(b2d.hex(0xF7A8BE))
+        g.triangle(5.2, -22.5, 7.5, -29.0, 11.0, -24.2)
+        g.triangle(13.5, -24.2, 17.0, -29.5, 19.2, -22.5)
+        // Sleeping eyes + tiny pink nose
+        g.color(b2d.hex(0x3A2929))
+        g.line_width(2.0)
+        g.arc(15.5, -16.0, 2.8, 0.2, 2.9)
+        g.color(b2d.hex(0xF48FB1))
+        g.triangle(20.5, -15.0, 23.5, -15.0, 22.0, -12.8)
+    } else {
+        let leg_s = if p.moving { std.f32.sin(p.anim * 10.0) * 3.8 } else if p.held { std.f32.sin(time * 9.0) * 2.5 } else { 0.0 }
+        // Dainty paws
+        g.color(accent_col)
+        g.round_rect(-11.5 - leg_s * 0.5, -10.0, 5.5, 10.0, 2.8)
+        g.round_rect(5.5 + leg_s * 0.5, -10.0, 5.5, 10.0, 2.8)
+        g.color(coat)
+        g.round_rect(-6.5 + leg_s * 0.5, -10.0, 5.5, 10.0, 2.8)
+        g.round_rect(9.5 - leg_s * 0.5, -10.0, 5.5, 10.0, 2.8)
+
+        // Sleek kitty body + chest puff
+        g.color(coat)
+        g.round_rect(-16.0, -23.0, 31.0, 17.0, 8.5)
+        g.color(b2d.hex(0xFFF7F0).with_alpha(0.75))
+        g.ellipse(10.0, -15.0, 5.5, 6.0)
+
+        // Cozy pastel collar + gold bell
+        g.color(collar)
+        g.round_rect(5.0, -23.5, 11.0, 6.0, 3.0)
+        g.color(b2d.hex(0xFFE066))
+        g.circle(14.5, -16.5, 3.2)
+
+        // Pointy triangular cat ears (behind head)
+        g.color(coat)
+        g.triangle(3.0, -32.0, 7.5, -47.0, 14.5, -36.0)
+        g.triangle(13.0, -36.0, 20.0, -47.0, 24.5, -32.0)
+        g.color(b2d.hex(0xF8A6BE))
+        g.triangle(5.6, -34.0, 8.2, -43.5, 12.6, -36.4)
+        g.triangle(14.8, -36.4, 19.2, -43.5, 21.8, -34.0)
+
+        // Round kitty head
+        g.color(coat)
+        g.circle(13.5, -29.0, 12.8)
+
+        // Subtle tabby forehead stripes
+        g.color(accent_col.with_alpha(0.55))
+        g.round_rect(10.5, -39.5, 2.0, 4.5, 1.0)
+        g.round_rect(13.5, -40.2, 2.0, 5.0, 1.0)
+        g.round_rect(16.5, -39.5, 2.0, 4.5, 1.0)
+
+        // Cute cream muzzle + pink triangle nose
+        g.color(b2d.hex(0xFFF6EC).with_alpha(0.9))
+        g.ellipse(19.5, -25.5, 5.5, 4.0)
+        g.color(b2d.hex(0xF48FB1))
+        g.triangle(19.0, -27.2, 22.8, -27.2, 20.9, -24.6)
+
+        // Sparkling eyes
+        g.color(b2d.hex(0x2E2226))
+        g.circle(14.0, -30.5, 2.4)
+        g.circle(22.0, -30.5, 2.3)
+        g.color(b2d.hex(0xFFFFFF))
+        g.circle(14.8, -31.3, 0.9)
+        g.circle(22.8, -31.3, 0.85)
+
+        // Rosy blush
+        g.color(b2d.hex(0xF799A8).with_alpha(0.5))
+        g.ellipse(12.0, -26.2, 2.8, 1.6)
+
+        // Crisp cute whiskers
+        g.color(b2d.hex(0x52424E).with_alpha(0.75))
+        g.line_width(1.3)
+        g.line(5.0, -27.0, 11.5, -26.2)
+        g.line(4.5, -24.0, 11.5, -24.6)
+        g.line(23.5, -26.2, 29.8, -27.0)
+        g.line(23.5, -24.6, 30.2, -24.0)
+
+        match p.accessory {
+            .Bow => {
+                g.color(b2d.hex(0xF28482))
+                g.circle(9.0, -40.5, 3.8)
+                g.circle(14.5, -40.5, 3.8)
+                g.circle(11.8, -40.5, 2.3)
+            }
+            .Glasses => {
+                g.line_width(2.0)
+                g.color(b2d.hex(0x4E4259))
+                g.circle_line(14.0, -30.5, 4.2)
+                g.circle_line(22.0, -30.5, 4.0)
+                g.line(18.0, -30.5, 18.2, -30.5)
+            }
+            .Crown => {
+                g.color(b2d.hex(0xFFD166))
+                g.triangle(8.5, -40.5, 11.5, -48.5, 14.5, -40.5)
+                g.triangle(13.5, -40.5, 16.5, -49.5, 19.5, -40.5)
+                g.rect(8.5, -42.5, 11.0, 3.8)
+            }
+            _ => {}
+        }
+    }
+
+    g.pop()
+}
+
+pub fn draw_paw(mut g: b2d.Game, x: f32, y: f32, s: f32, col: b2d.Color) needs { b2d.Host } {
+    g.color(col)
+    g.ellipse(x, y + s * 0.22, s * 0.48, s * 0.38)
+    g.circle(x - s * 0.42, y - s * 0.22, s * 0.22)
+    g.circle(x, y - s * 0.40, s * 0.23)
+    g.circle(x + s * 0.42, y - s * 0.22, s * 0.22)
+}
+
+
+pub fn draw_bone(mut g: b2d.Game, x: f32, y: f32, s: f32, col: b2d.Color) needs { b2d.Host } {
+    g.color(col)
+    g.round_rect(x - s * 0.72, y - s * 0.24, s * 1.44, s * 0.48, s * 0.22)
+    g.circle(x - s * 0.72, y - s * 0.22, s * 0.28)
+    g.circle(x - s * 0.72, y + s * 0.22, s * 0.28)
+    g.circle(x + s * 0.72, y - s * 0.22, s * 0.28)
+    g.circle(x + s * 0.72, y + s * 0.22, s * 0.28)
+}
+
+pub fn draw_person_head_mini(mut g: b2d.Game, p: Person, x: f32, y: f32, scale: f32) needs { b2d.Host } {
+    g.push()
+    g.move_by(x, y)
+    g.scale(scale, scale)
+    if p.is_pet {
+        let (coat, ear) = puppy_coat(p.hair_col)
+        if p.pet_kind == 1 {
+            // Adorable Kitty mini-head
+            g.color(coat)
+            g.triangle(-10.5, -3.0, -7.5, -15.5, -1.0, -7.5)
+            g.triangle(1.0, -7.5, 7.5, -15.5, 10.5, -3.0)
+            g.color(b2d.hex(0xF8A6BE))
+            g.triangle(-8.6, -4.5, -7.0, -12.5, -2.5, -7.4)
+            g.triangle(2.5, -7.4, 7.0, -12.5, 8.6, -4.5)
+            g.color(coat)
+            g.circle(0.0, 0.0, 10.2)
+            g.color(b2d.hex(0x2E2226))
+            g.circle(-3.6, -1.2, 1.65)
+            g.circle(3.6, -1.2, 1.65)
+            g.color(b2d.hex(0xF48FB1))
+            g.triangle(-2.0, 1.4, 2.0, 1.4, 0.0, 3.6)
+            g.color(b2d.hex(0x52424E).with_alpha(0.7))
+            g.line_width(1.1)
+            g.line(-11.5, 1.0, -6.5, 1.8)
+            g.line(6.5, 1.8, 11.5, 1.0)
+        } else {
+            // Adorable Puppy mini-head
+            g.color(ear)
+            g.ellipse(-10.0, 2.0, 4.0, 8.0)
+            g.ellipse(10.0, 2.0, 4.0, 8.0)
+            g.color(coat)
+            g.circle(0.0, 0.0, 10.5)
+            g.color(b2d.hex(0x3D2B24))
+            g.circle(-3.5, -1.5, 1.7)
+            g.circle(3.5, -1.5, 1.7)
+            g.circle(0.0, 2.5, 2.2)
+        }
+    } else {
+        let hc = hair_color(p.hair_col)
+        let sc = skin_color(p.skin_col)
+        let oc = outfit_color(p.outfit_col)
+        g.color(hc)
+        if p.is_boy {
+            g.circle(0.0, -2.0, 11.2)
+            match p.hair_style {
+                .Pigtails => {
+                    // Spiky tufts
+                    g.triangle(-8.0, -9.0, -5.0, -17.0, 0.0, -10.0)
+                    g.triangle(-2.0, -10.0, 2.0, -18.5, 6.0, -10.0)
+                    g.triangle(3.0, -9.0, 9.0, -16.0, 10.0, -7.0)
+                }
+                .Curls => {
+                    g.circle(-7.0, -10.0, 5.0)
+                    g.circle(0.0, -12.0, 5.5)
+                    g.circle(7.0, -10.0, 5.0)
+                }
+                _ => {}
+            }
+        } else {
+            g.circle(0.0, -2.0, 12.2)
+            match p.hair_style {
+                .Pigtails => {
+                    g.circle(-13.0, 0.0, 5.5)
+                    g.circle(13.0, 0.0, 5.5)
+                }
+                .Curls => {
+                    g.circle(-11.0, 3.0, 5.0)
+                    g.circle(11.0, 3.0, 5.0)
+                }
+                _ => {}
+            }
+        }
+        g.color(sc)
+        g.circle(0.0, 0.0, 10.0)
+        g.color(hc)
+        g.ellipse(0.0, -7.5, 9.5, 4.0)
+        if p.is_boy {
+            match p.hair_style {
+                .Short => {
+                    // Cute baseball cap
+                    g.color(oc)
+                    g.pie(0.0, -4.5, 11.5, 3.14159, 6.28318)
+                    g.round_rect(-11.0, -6.5, 25.0, 4.0, 2.0)
+                }
+                _ => {}
+            }
+        }
+        g.color(b2d.hex(0x2E2226))
+        g.circle(-3.4, 0.5, 1.6)
+        g.circle(3.4, 0.5, 1.6)
+        g.color(b2d.hex(0xF692A6).with_alpha(0.55))
+        g.ellipse(-6.2, 3.2, 2.4, 1.4)
+        g.ellipse(6.2, 3.2, 2.4, 1.4)
+    }
+    g.pop()
+}
+
+pub fn draw_person(mut g: b2d.Game, p: Person, extra_scale: f32, time: f32, sitting: bool, sleeping: bool, bathing: bool) needs { b2d.Host } {
+    if p.is_pet {
+        if p.pet_kind == 1 {
+            draw_kitty(mut g, p, extra_scale, time, sleeping)
+        } else {
+            draw_puppy(mut g, p, extra_scale, time, sleeping)
+        }
+        return
+    }
+
+    let s = age_scale(p.age) * extra_scale
+    let skin = skin_color(p.skin_col)
+    let hair = hair_color(p.hair_col)
+    let outfit = outfit_color(p.outfit_col)
+    let pants_col = lerp_color(b2d.hex(0x4E648A), outfit, 0.22)
+    let shoe = lerp_color(outfit, b2d.hex(0x3D2E3D), 0.45)
+
+    let walk_bob = if p.moving { std.f32.abs(std.f32.sin(p.anim * 8.0)) * 5.0 } else { 0.0 }
+    let breathe = std.f32.sin(time * 2.6 + p.x * 0.03) * 1.1
+
+    g.push()
+    g.move_by(p.x, p.y - walk_bob * s)
+    if p.held {
+        g.turn(p.sway)
+        g.scale(s * 0.96, s * 1.05)
+    } else {
+        g.scale(s, s)
+    }
+
+    if !p.held && !sleeping && !bathing {
+        g.color(b2d.hex(0x3A2B3A).with_alpha(0.16))
+        g.ellipse(0.0, 1.5, 19.0, 5.0)
+    }
+
+    if sleeping {
+        g.color(hair)
+        g.circle(0.0, -24.0, 20.5)
+        if p.is_boy {
+            match p.hair_style {
+                .Pigtails => {
+                    g.triangle(-12.0, -37.0, -6.0, -49.0, 0.0, -39.0)
+                    g.triangle(-2.0, -39.0, 4.0, -50.0, 10.0, -38.0)
+                }
+                _ => {}
+            }
+        }
+        g.color(skin)
+        g.circle(0.0, -22.0, 18.0)
+        g.color(hair)
+        g.ellipse(0.0, -34.0, 17.5, 8.0)
+        // Closed sleepy eyes (u u)
+        g.color(b2d.hex(0x3D2B24))
+        g.line_width(2.2)
+        g.arc(-6.5, -21.0, 3.6, 0.2, 2.94)
+        g.arc(6.5, -21.0, 3.6, 0.2, 2.94)
+        g.color(b2d.hex(0xF696A8).with_alpha(0.55))
+        g.ellipse(-10.5, -17.0, 4.0, 2.2)
+        g.ellipse(10.5, -17.0, 4.0, 2.2)
+        g.color(b2d.hex(0x5A3D38))
+        g.arc(0.0, -16.0, 3.0, 0.3, 2.8)
+        g.pop()
+        return
+    }
+
+    if !bathing {
+        match p.accessory {
+            .Backpack => {
+                g.color(b2d.hex(0xFFD166))
+                g.round_rect(-17.0 * p.facing - 5.0, -56.0, 14.0, 22.0, 6.0)
+                g.color(b2d.hex(0xF28482))
+                g.round_rect(-17.0 * p.facing - 3.0, -47.0, 10.0, 9.0, 3.0)
+            }
+            _ => {}
+        }
+    }
+
+    // Legs & pants/shorts
+    if !bathing {
+        let leg_swing = if p.moving {
+            std.f32.sin(p.anim * 8.0) * 6.5
+        } else if p.held {
+            std.f32.sin(time * 9.5) * 6.0
+        } else {
+            0.0
+        }
+        let ly: f32 = if sitting { -18.0 } else { -24.0 }
+        let lh: f32 = if sitting { 16.0 } else { 22.0 }
+        if p.is_boy {
+            // Boys wear cozy denim/navy pants (adults) or shorts (kids)
+            let is_adult = match p.age { .Adult => true, _ => false }
+            if is_adult {
+                g.color(pants_col)
+                g.round_rect(-10.0 - leg_swing * 0.4, ly - 4.0, 8.5, lh + 4.0, 3.5)
+                g.round_rect(1.5 + leg_swing * 0.4, ly - 4.0, 8.5, lh + 4.0, 3.5)
+                g.color(shoe)
+                g.ellipse(-5.8 - leg_swing * 0.4, ly + lh, 6.0, 3.6)
+                g.ellipse(5.8 + leg_swing * 0.4, ly + lh, 6.0, 3.6)
+            } else {
+                // Shorts + bare lower legs + sneakers
+                g.color(skin)
+                g.round_rect(-9.0 - leg_swing * 0.4, ly, 7.0, lh, 3.5)
+                g.round_rect(2.0 + leg_swing * 0.4, ly, 7.0, lh, 3.5)
+                g.color(pants_col)
+                g.round_rect(-11.0 - leg_swing * 0.25, ly - 5.0, 9.5, 13.0, 3.5)
+                g.round_rect(1.5 + leg_swing * 0.25, ly - 5.0, 9.5, 13.0, 3.5)
+                g.color(shoe)
+                g.ellipse(-5.5 - leg_swing * 0.4, ly + lh, 6.0, 3.6)
+                g.ellipse(5.5 + leg_swing * 0.4, ly + lh, 6.0, 3.6)
+                g.color(b2d.hex(0xFFFFFF).with_alpha(0.85))
+                g.ellipse(-5.5 - leg_swing * 0.4, ly + lh + 1.5, 4.5, 1.4)
+                g.ellipse(5.5 + leg_swing * 0.4, ly + lh + 1.5, 4.5, 1.4)
+            }
+        } else {
+            g.color(skin)
+            g.round_rect(-9.0 - leg_swing * 0.4, ly, 7.0, lh, 3.5)
+            g.color(shoe)
+            g.ellipse(-5.5 - leg_swing * 0.4, ly + lh, 5.5, 3.5)
+            g.color(skin)
+            g.round_rect(2.0 + leg_swing * 0.4, ly, 7.0, lh, 3.5)
+            g.color(shoe)
+            g.ellipse(5.5 + leg_swing * 0.4, ly + lh, 5.5, 3.5)
+        }
+    }
+
+    let torso_y: f32 = if bathing { -50.0 } else if sitting { -52.0 } else { -58.0 + breathe }
+    if bathing {
+        g.color(skin)
+        g.round_rect(-12.0, torso_y, 24.0, 24.0, 10.0)
+    } else if p.is_boy {
+        // Crisp boy T-shirt + shorts waistband + chest stripe!
+        g.color(outfit)
+        g.round_rect(-14.0, torso_y, 28.0, 28.0, 8.0)
+        // Short sleeves
+        g.round_rect(-19.0, torso_y + 2.0, 8.0, 10.0, 4.0)
+        g.round_rect(11.0, torso_y + 2.0, 8.0, 10.0, 4.0)
+        // Chest stripe detail
+        g.color(b2d.hex(0xFFFFFF).with_alpha(0.62))
+        g.rect(-13.0, torso_y + 11.0, 26.0, 4.5)
+        // Crew neck collar
+        g.color(b2d.hex(0xFFFFFF).with_alpha(0.75))
+        g.ellipse(0.0, torso_y + 2.0, 7.5, 3.2)
+        // Pants/shorts waist
+        g.color(pants_col)
+        g.round_rect(-13.5, torso_y + 24.0, 27.0, 9.0, 3.5)
+    } else {
+        // Girl cute dress!
+        g.color(outfit)
+        g.round_rect(-13.0, torso_y, 26.0, 24.0, 9.0)
+        g.triangle(-12.0, torso_y + 10.0, 12.0, torso_y + 10.0, 17.5, torso_y + 36.0)
+        g.triangle(-12.0, torso_y + 10.0, -17.5, torso_y + 36.0, 17.5, torso_y + 36.0)
+        g.color(b2d.hex(0xFFFFFF).with_alpha(0.75))
+        g.ellipse(0.0, torso_y + 2.5, 8.0, 4.0)
+    }
+
+    let arm_raise: f32 = if p.held { -8.0 } else if p.happy_timer > 0.0 { -2.5 + std.f32.sin(time * 10.0) * 2.0 } else { 0.0 }
+    g.color(skin)
+    if p.is_boy && !bathing {
+        g.round_rect(-18.5, torso_y + 9.0 + arm_raise, 6.5, 14.0, 3.2)
+        g.round_rect(12.0, torso_y + 9.0 + arm_raise, 6.5, 14.0, 3.2)
+    } else {
+        g.round_rect(-18.5, torso_y + 4.0 + arm_raise, 6.5, 19.0, 3.2)
+        g.round_rect(12.0, torso_y + 4.0 + arm_raise, 6.5, 19.0, 3.2)
+    }
+
+    let hy = torso_y - 18.0
+
+    // Back hair layer
+    g.color(hair)
+    if p.is_boy {
+        match p.hair_style {
+            .Bob => {
+                // Neat short side-parted hair
+                g.circle(0.0, hy - 4.0, 19.8)
+            }
+            .Pigtails => {
+                // Fun spiky boy hair!
+                g.circle(0.0, hy - 4.0, 19.6)
+                g.triangle(-16.0, hy - 14.0, -10.0, hy - 29.0, -2.0, hy - 18.0)
+                g.triangle(-6.0, hy - 17.0, 1.0, hy - 32.0, 8.0, hy - 17.0)
+                g.triangle(4.0, hy - 16.0, 13.0, hy - 28.0, 17.0, hy - 12.0)
+            }
+            .Curls => {
+                // Short curly-top boy hair
+                g.circle(0.0, hy - 4.0, 19.5)
+                g.circle(-14.0, hy - 13.0, 8.0)
+                g.circle(-4.0, hy - 18.0, 8.5)
+                g.circle(7.0, hy - 17.0, 8.5)
+                g.circle(15.0, hy - 12.0, 7.5)
+            }
+            .Short => {
+                // Short hair under baseball cap
+                g.circle(0.0, hy - 3.5, 19.4)
+            }
+        }
+    } else {
+        match p.hair_style {
+            .Bob => {
+                g.circle(0.0, hy - 2.0, 22.0)
+                g.round_rect(-21.0, hy - 2.0, 42.0, 20.0, 10.0)
+            }
+            .Pigtails => {
+                g.circle(0.0, hy - 3.0, 20.5)
+                g.circle(-23.0, hy + 2.0, 10.5)
+                g.circle(23.0, hy + 2.0, 10.5)
+                g.color(outfit)
+                g.circle(-18.0, hy - 5.0, 4.2)
+                g.circle(18.0, hy - 5.0, 4.2)
+            }
+            .Curls => {
+                g.circle(0.0, hy - 4.0, 21.0)
+                g.circle(-19.0, hy - 6.0, 9.5)
+                g.circle(19.0, hy - 6.0, 9.5)
+                g.circle(-20.0, hy + 7.0, 9.0)
+                g.circle(20.0, hy + 7.0, 9.0)
+                g.circle(-12.0, hy + 14.0, 8.0)
+                g.circle(12.0, hy + 14.0, 8.0)
+            }
+            .Short => {
+                g.circle(0.0, hy - 4.0, 20.0)
+            }
+        }
+    }
+
+    // Face
+    g.color(skin)
+    g.circle(0.0, hy, 18.5)
+
+    // Front bangs / Baseball cap
+    g.color(hair)
+    if p.is_boy {
+        match p.hair_style {
+            .Bob => {
+                // Side-parted swoosh bangs
+                g.ellipse(-2.0, hy - 13.5, 16.5, 6.8)
+                g.circle(-11.0, hy - 11.0, 5.5)
+                g.circle(9.0, hy - 12.0, 5.0)
+            }
+            .Pigtails => {
+                // Spiky front fringe
+                g.ellipse(0.0, hy - 13.5, 16.5, 6.5)
+                g.triangle(-9.0, hy - 13.0, -4.0, hy - 6.0, 0.0, hy - 13.0)
+                g.triangle(1.0, hy - 13.0, 6.0, hy - 7.0, 11.0, hy - 13.0)
+            }
+            .Curls => {
+                g.circle(-10.0, hy - 13.0, 6.5)
+                g.circle(0.0, hy - 15.0, 7.0)
+                g.circle(10.0, hy - 13.0, 6.5)
+            }
+            .Short => {
+                // Short fringe + Baseball Cap!
+                g.ellipse(0.0, hy - 12.0, 16.0, 5.5)
+                let cap_col = outfit
+                let cap_brim = lerp_color(outfit, b2d.hex(0x2F3B5C), 0.30)
+                g.color(cap_col)
+                g.pie(0.0, hy - 8.5, 20.2, 3.14159, 6.28318)
+                g.color(b2d.hex(0xFFFFFF).with_alpha(0.75))
+                g.circle(0.0, hy - 28.5, 2.8)
+                g.color(cap_brim)
+                g.round_rect(-18.5, hy - 11.5, 42.0, 6.0, 3.0)
+            }
+        }
+    } else {
+        match p.hair_style {
+            .Short => {
+                g.ellipse(0.0, hy - 13.0, 17.5, 7.5)
+                g.circle(-9.0, hy - 10.0, 6.0)
+                g.circle(7.0, hy - 11.0, 6.5)
+            }
+            _ => {
+                g.ellipse(0.0, hy - 12.5, 18.0, 8.5)
+                g.circle(-13.0, hy - 7.0, 6.0)
+                g.circle(13.0, hy - 7.0, 6.0)
+            }
+        }
+    }
+
+    // Eyes
+    let blinking = p.blink_timer < 0.12 && !p.held
+    let eye_x = 6.2
+    let eye_y = hy + 1.0
+    if blinking {
+        g.color(b2d.hex(0x3D2B24))
+        g.line_width(2.0)
+        g.line(-eye_x - 3.0, eye_y, -eye_x + 3.0, eye_y)
+        g.line(eye_x - 3.0, eye_y, eye_x + 3.0, eye_y)
+    } else {
+        g.color(b2d.hex(0x2E2226))
+        g.circle(-eye_x, eye_y, 2.8)
+        g.circle(eye_x, eye_y, 2.8)
+        g.color(b2d.hex(0xFFFFFF))
+        g.circle(-eye_x + 0.9, eye_y - 1.0, 1.0)
+        g.circle(eye_x + 0.9, eye_y - 1.0, 1.0)
+    }
+
+    // Blush cheeks
+    g.color(b2d.hex(0xF692A6).with_alpha(if p.is_boy { 0.36 } else { 0.55 }))
+    g.ellipse(-10.5, hy + 5.5, 4.0, 2.2)
+    g.ellipse(10.5, hy + 5.5, 4.0, 2.2)
+
+    // Mouth
+    g.color(b2d.hex(0x6E3B3B))
+    if p.held {
+        g.circle(0.0, hy + 8.5, 3.2)
+    } else if p.happy_timer > 0.0 {
+        g.pie(0.0, hy + 6.5, 5.2, 0.1, 3.04)
+    } else {
+        g.line_width(2.0)
+        g.arc(0.0, hy + 5.8, 4.2, 0.35, 2.79)
+    }
+
+    match p.accessory {
+        .Bow => {
+            if !p.is_boy {
+                g.color(b2d.hex(0xF28482))
+                g.circle(7.0, hy - 19.0, 5.5)
+                g.circle(16.0, hy - 17.0, 5.5)
+                g.color(b2d.hex(0xFFD6CC))
+                g.circle(11.5, hy - 18.0, 3.2)
+            }
+        }
+        .Glasses => {
+            g.color(b2d.hex(0x52455E))
+            g.line_width(2.0)
+            g.circle_line(-eye_x, eye_y, 5.5)
+            g.circle_line(eye_x, eye_y, 5.5)
+            g.line(-eye_x + 5.5, eye_y, eye_x - 5.5, eye_y)
+        }
+        .Crown => {
+            g.color(b2d.hex(0xFFD166))
+            g.triangle(-10.0, hy - 18.0, -7.0, hy - 29.0, -2.0, hy - 18.0)
+            g.triangle(-4.0, hy - 18.0, 0.0, hy - 32.0, 4.0, hy - 18.0)
+            g.triangle(2.0, hy - 18.0, 7.0, hy - 29.0, 10.0, hy - 18.0)
+            g.round_rect(-10.0, hy - 21.0, 20.0, 5.5, 2.0)
+            g.color(b2d.hex(0xF28482))
+            g.circle(0.0, hy - 22.5, 2.2)
+        }
+        _ => {}
+    }
+
+    g.pop()
+}

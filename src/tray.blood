@@ -1,0 +1,317 @@
+/// Family Car 6-destination picker + Toca-style pull-out Character Tray.
+namespace family_maker
+
+// ---------- Car destination picker ----------
+pub const PICK_BTN: f32 = 46.0
+pub const PICK_GAP: f32 = 8.0
+pub const PICK_PAD: f32 = 10.0
+pub const PICK_W: f32 = PICK_PAD * 2.0 + PICK_BTN * 6.0 + PICK_GAP * 5.0
+pub const PICK_H: f32 = 62.0
+
+/// Destination slot 0..3 = House 1..4, 4 = School, 5 = Park.
+pub fn current_dest_slot(w: World) -> u32 {
+    if is_school_scene(w.scene) { return 4 }
+    if is_park_scene(w.scene) { return 5 }
+    w.active_house % 4
+}
+
+pub fn picker_x(w: World) -> f32 {
+    let cx = w.car.x + 84.0
+    std.f32.max(8.0, std.f32.min(W - PICK_W - 8.0, cx - PICK_W * 0.5))
+}
+
+pub fn picker_y(w: World) -> f32 {
+    car_ground_y_for(w.scene) - 68.0 - PICK_H - 12.0
+}
+
+pub fn picker_btn_x(w: World, slot: u32) -> f32 {
+    picker_x(w) + PICK_PAD + slot.to_f32() * (PICK_BTN + PICK_GAP)
+}
+
+/// Returns destination slot under (mx, my), or -1.
+pub fn picker_hit(w: World, mx: f32, my: f32) -> i32 {
+    if !w.car_picker_open { return -1 }
+    let py = picker_y(w)
+    for slot in 0..6u32 {
+        let bx = picker_btn_x(w, slot)
+        if mx >= bx && mx <= bx + PICK_BTN && my >= py + 8.0 && my <= py + 8.0 + PICK_BTN {
+            return slot.to_i32()
+        }
+    }
+    -1
+}
+
+pub fn picker_contains(w: World, mx: f32, my: f32) -> bool {
+    if !w.car_picker_open { return false }
+    let px = picker_x(w)
+    let py = picker_y(w)
+    mx >= px && mx <= px + PICK_W && my >= py && my <= py + PICK_H
+}
+
+fn draw_house_icon(mut g: b2d.Game, cx: f32, cy: f32, house: u32, dim: bool) needs { b2d.Host } {
+    let pal = get_palette(house % 4)
+    let roof = if dim { lerp_color(pal.roof, b2d.hex(0xCFC8D6), 0.6) } else { pal.roof }
+    let wall = if dim { b2d.hex(0xE6E1EA) } else { lerp_color(pal.siding, b2d.hex(0xFFFFFF), 0.35) }
+    g.color(wall)
+    g.round_rect(cx - 12.0, cy - 2.0, 24.0, 15.0, 3.0)
+    g.color(roof)
+    match house % 4 {
+        1 => {
+            g.round_rect(cx - 15.0, cy - 10.0, 30.0, 9.0, 3.0)
+            g.triangle(cx - 13.0, cy - 9.0, cx, cy - 18.0, cx + 13.0, cy - 9.0)
+        }
+        2 => {
+            g.round_rect(cx - 14.0, cy - 8.0, 28.0, 7.0, 3.0)
+            g.circle(cx, cy - 8.0, 6.0)
+        }
+        _ => {
+            g.triangle(cx - 16.0, cy - 1.0, cx, cy - 17.0, cx + 16.0, cy - 1.0)
+        }
+    }
+    g.color(if dim { b2d.hex(0xBDB6C4) } else { b2d.hex(0x8A6A5A) })
+    g.round_rect(cx - 3.0, cy + 5.0, 6.0, 8.0, 1.5)
+}
+
+fn draw_school_icon(mut g: b2d.Game, cx: f32, cy: f32, dim: bool) needs { b2d.Host } {
+    g.color(if dim { b2d.hex(0xE6E1EA) } else { b2d.hex(0xFFF1DC) })
+    g.round_rect(cx - 13.0, cy - 4.0, 26.0, 17.0, 3.0)
+    g.color(if dim { b2d.hex(0xCFC8D6) } else { b2d.hex(0xE07A6A) })
+    g.triangle(cx - 16.0, cy - 3.0, cx, cy - 16.0, cx + 16.0, cy - 3.0)
+    g.color(if dim { b2d.hex(0xBDB6C4) } else { b2d.hex(0x7FB3D5) })
+    g.circle(cx, cy - 6.0, 3.0)
+    g.color(if dim { b2d.hex(0xBDB6C4) } else { b2d.hex(0x8A6A5A) })
+    g.round_rect(cx - 3.0, cy + 5.0, 6.0, 8.0, 1.5)
+}
+
+fn draw_park_icon(mut g: b2d.Game, cx: f32, cy: f32, dim: bool) needs { b2d.Host } {
+    g.color(if dim { b2d.hex(0xBDB6C4) } else { b2d.hex(0x9B6B43) })
+    g.round_rect(cx - 2.0, cy - 2.0, 4.0, 15.0, 1.5)
+    let leaf = if dim { b2d.hex(0xCFC8D6) } else { b2d.hex(0x7CCB7F) }
+    g.color(leaf)
+    g.circle(cx, cy - 8.0, 9.0)
+    g.circle(cx - 7.0, cy - 3.0, 6.5)
+    g.circle(cx + 7.0, cy - 3.0, 6.5)
+    g.color(if dim { b2d.hex(0xCFC8D6) } else { b2d.hex(0x8FD3F4) })
+    g.ellipse(cx + 11.0, cy + 11.0, 6.0, 2.6)
+}
+
+pub fn draw_car_picker(mut g: b2d.Game, w: World) needs { b2d.Host } {
+    if !w.car_picker_open { return }
+    let parked = match w.car.state { .Parked => true, _ => false }
+    if !parked || !car_available_in(w.scene) { return }
+    let px = picker_x(w)
+    let py = picker_y(w)
+    let cur = current_dest_slot(w)
+
+    g.color(b2d.hex(0x3A2B4F).with_alpha(0.16))
+    g.round_rect(px + 2.0, py + 4.0, PICK_W, PICK_H, 20.0)
+    g.color(b2d.hex(0xFFFBF5).with_alpha(0.97))
+    g.round_rect(px, py, PICK_W, PICK_H, 20.0)
+    g.line_width(3.0)
+    g.color(b2d.hex(0xF2B8C6))
+    g.rect_line(px, py, PICK_W, PICK_H, 20.0)
+    // Little pointer tail toward the car
+    let tx = std.f32.max(px + 24.0, std.f32.min(px + PICK_W - 24.0, w.car.x + 84.0))
+    g.color(b2d.hex(0xFFFBF5).with_alpha(0.97))
+    g.triangle(tx - 9.0, py + PICK_H - 2.0, tx + 9.0, py + PICK_H - 2.0, tx, py + PICK_H + 10.0)
+
+    for slot in 0..6u32 {
+        let bx = picker_btn_x(w, slot)
+        let by = py + 8.0
+        let dim = slot == cur
+        g.color(if dim { b2d.hex(0xEFEAF1) } else { b2d.hex(0xFFFFFF) })
+        g.round_rect(bx, by, PICK_BTN, PICK_BTN, 13.0)
+        g.line_width(2.0)
+        g.color(if dim { b2d.hex(0xD8D1DE) } else { b2d.hex(0xF6C9A8) })
+        g.rect_line(bx, by, PICK_BTN, PICK_BTN, 13.0)
+        let icx = bx + PICK_BTN * 0.5
+        let icy = by + PICK_BTN * 0.5
+        if slot < 4 {
+            draw_house_icon(mut g, icx, icy, slot, dim)
+        } else if slot == 4 {
+            draw_school_icon(mut g, icx, icy, dim)
+        } else {
+            draw_park_icon(mut g, icx, icy, dim)
+        }
+        if dim {
+            // "You are here" dot under the current place
+            g.color(b2d.hex(0x8CD7B9))
+            g.circle(icx, by + PICK_BTN - 4.0, 3.0)
+        }
+    }
+}
+
+// ---------- Character Tray ----------
+pub const TRAY_H: f32 = 84.0
+pub const TRAY_TOP_OPEN: f32 = H - 90.0
+pub const HANDLE_W: f32 = 124.0
+pub const HANDLE_H: f32 = 26.0
+
+pub fn tray_visible(w: World) -> bool {
+    !is_street_scene(w.scene) && !w.maker_open && !w.math.open
+}
+
+/// Top edge of the tray panel for the current slide amount.
+pub fn tray_top(w: World) -> f32 {
+    lerp(H + 4.0, TRAY_TOP_OPEN, w.tray_t)
+}
+
+pub fn tray_is_open(w: World) -> bool {
+    w.tray_open && w.tray_t > 0.5
+}
+
+pub fn handle_rect_hit(mx: f32, my: f32) -> bool {
+    let hx = W * 0.5 - HANDLE_W * 0.5
+    mx >= hx && mx <= hx + HANDLE_W && my >= H - HANDLE_H - 4.0 && my <= H
+}
+
+/// Bottom area that counts as "drop here to send home".
+pub fn tray_drop_zone(w: World, mx: f32, my: f32) -> bool {
+    if tray_is_open(w) { return my >= tray_top(w) }
+    handle_rect_hit(mx, my)
+}
+
+pub fn tray_tab_cx(k: u32) -> f32 {
+    40.0 + k.to_f32() * 50.0
+}
+
+pub fn tray_portrait_cx(k: u32) -> f32 {
+    262.0 + k.to_f32() * 108.0
+}
+
+pub const TRAY_PORTRAIT_CY_OFF: f32 = 34.0
+
+/// Returns global roster index of portrait under pointer, or -1.
+pub fn tray_portrait_hit(w: World, mx: f32, my: f32) -> i32 {
+    if !tray_is_open(w) { return -1 }
+    let cy = tray_top(w) + TRAY_PORTRAIT_CY_OFF
+    let cnt = count_in_house(w, w.tray_house % 4)
+    for k in 0..cnt {
+        let cx = tray_portrait_cx(k)
+        if std.f32.hypot(mx - cx, my - cy) <= 30.0 {
+            return nth_in_house(w, w.tray_house % 4, k)
+        }
+    }
+    -1
+}
+
+/// Returns house tab under pointer, or -1.
+pub fn tray_tab_hit(w: World, mx: f32, my: f32) -> i32 {
+    if !tray_is_open(w) { return -1 }
+    let cy = tray_top(w) + TRAY_H * 0.5
+    for k in 0..4u32 {
+        if std.f32.hypot(mx - tray_tab_cx(k), my - cy) <= 21.0 {
+            return k.to_i32()
+        }
+    }
+    -1
+}
+
+fn house_ring_color(house: u32) -> b2d.Color {
+    let pal = get_palette(house % 4)
+    pal.accent
+}
+
+pub fn draw_character_tray(mut g: b2d.Game, w: World) needs { b2d.Host } {
+    if !tray_visible(w) { return }
+
+    if w.tray_t > 0.01 {
+        let top = tray_top(w)
+        g.color(b2d.hex(0x3A2B4F).with_alpha(0.14 * w.tray_t))
+        g.round_rect(8.0, top - 3.0, W - 16.0, TRAY_H + 6.0, 24.0)
+        g.color(b2d.hex(0xFFF9F0).with_alpha(0.95))
+        g.round_rect(12.0, top, W - 24.0, TRAY_H, 22.0)
+        g.line_width(3.0)
+        g.color(b2d.hex(0xF4C7A1).with_alpha(0.9))
+        g.rect_line(12.0, top, W - 24.0, TRAY_H, 22.0)
+
+        // House tabs
+        let tcy = top + TRAY_H * 0.5
+        for k in 0..4u32 {
+            let cx = tray_tab_cx(k)
+            let sel = k == w.tray_house % 4
+            g.color(if sel { house_ring_color(k) } else { b2d.hex(0xFFFFFF) })
+            g.circle(cx, tcy, if sel { 21.0 } else { 18.0 })
+            g.color(b2d.hex(0xFFFDF9))
+            g.circle(cx, tcy, if sel { 17.0 } else { 15.0 })
+            draw_house_icon(mut g, cx, tcy + 1.0, k, false)
+        }
+        // Divider
+        g.color(b2d.hex(0xE8D8CC))
+        g.round_rect(222.0, top + 14.0, 3.0, TRAY_H - 28.0, 1.5)
+
+        // Portraits of the selected house's permanent members
+        let cnt = count_in_house(w, w.tray_house % 4)
+        let pcy = top + TRAY_PORTRAIT_CY_OFF
+        for k in 0..cnt {
+            let gi = nth_in_house(w, w.tray_house % 4, k)
+            if gi < 0 { continue }
+            let p = w.people[gi.to_u64()]
+            let cx = tray_portrait_cx(k)
+            let being_dragged = w.held_from_tray && w.held_idx == gi
+            g.color(house_ring_color(p.home_house))
+            g.circle(cx, pcy, 28.0)
+            g.color(b2d.hex(0xFFFFFF))
+            g.circle(cx, pcy, 24.0)
+            if !being_dragged {
+                draw_person_head_mini(mut g, p, cx, pcy + 1.0, 1.12)
+            }
+            // Green dot: already here in the current view (or riding a vehicle here)
+            let here = is_in_view(p, w.scene, w.active_house)
+            if here {
+                g.color(b2d.hex(0xFFFFFF))
+                g.circle(cx + 20.0, pcy - 19.0, 7.0)
+                g.color(b2d.hex(0x5CC98B))
+                g.circle(cx + 20.0, pcy - 19.0, 5.0)
+            }
+            // Name underneath
+            g.font_size(15.0)
+            let nm = person_name(p)
+            let tw = g.text_width(nm)
+            let nw = tw + 14.0
+            g.color(b2d.hex(0xFBEFE3))
+            g.round_rect(cx - nw * 0.5, pcy + 29.0, nw, 19.0, 9.0)
+            g.color(b2d.hex(0x6D566A))
+            g.text(nm, cx - tw * 0.5, pcy + 30.0)
+        }
+
+        // Close chevron at right end
+        let chx = W - 44.0
+        g.color(b2d.hex(0xF6E3D3))
+        g.circle(chx, tcy, 16.0)
+        g.color(b2d.hex(0x9A7F8E))
+        g.line_width(3.0)
+        g.line(chx - 7.0, tcy - 3.0, chx, tcy + 4.0)
+        g.line(chx, tcy + 4.0, chx + 7.0, tcy - 3.0)
+    }
+
+    // Closed handle pill (hidden once the tray is mostly open)
+    if w.tray_t < 0.6 {
+        let a = 1.0 - w.tray_t / 0.6
+        let hx = W * 0.5 - HANDLE_W * 0.5
+        let hy = H - HANDLE_H - 2.0
+        g.color(b2d.hex(0x3A2B4F).with_alpha(0.14 * a))
+        g.round_rect(hx + 2.0, hy + 2.0, HANDLE_W, HANDLE_H, 13.0)
+        g.color(b2d.hex(0xFFF6EC).with_alpha(0.96 * a))
+        g.round_rect(hx, hy, HANDLE_W, HANDLE_H, 13.0)
+        g.line_width(2.0)
+        g.color(b2d.hex(0xF2B8C6).with_alpha(a))
+        g.rect_line(hx, hy, HANDLE_W, HANDLE_H, 13.0)
+        // chevron ^
+        g.color(b2d.hex(0x9A7F8E).with_alpha(a))
+        g.line_width(3.0)
+        g.line(W * 0.5 - 7.0, hy + 16.0, W * 0.5, hy + 9.0)
+        g.line(W * 0.5, hy + 9.0, W * 0.5 + 7.0, hy + 16.0)
+        let dots: [u32; 3] = [0, 1, 2]
+        for d in dots {
+            let dx = if d == 0 { -40.0 } else if d == 1 { 40.0 } else { 0.0 }
+            if d == 2 { continue }
+            g.color(house_ring_color(d).with_alpha(a))
+            g.circle(W * 0.5 + dx, hy + 13.0, 6.0)
+        }
+        g.color(house_ring_color(3).with_alpha(a))
+        g.circle(W * 0.5 + 24.0, hy + 13.0, 6.0)
+        g.color(house_ring_color(2).with_alpha(a))
+        g.circle(W * 0.5 - 24.0, hy + 13.0, 6.0)
+    }
+}

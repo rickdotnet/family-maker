@@ -1,0 +1,1424 @@
+/// Simulation: drag-and-drop movement, bus/car swap settlement, Park needs + right-click dismiss, kids-only school needs, 4-house Neighborhood, and visiting neighbors.
+namespace family_maker
+
+pub fn spawn_burst(mut w: World, kind: ParticleKind, x: f32, y: f32, count: u32, col_idx: u32) {
+    for i in 0..count {
+        let a = i.to_f32() * 1.35 + w.time * 2.0
+        let vx = std.f32.cos(a) * (18.0 + (i % 3).to_f32() * 14.0)
+        let vy = -38.0 - (i % 4).to_f32() * 14.0
+        w.particles.push(Particle {
+            kind,
+            x: x + std.f32.cos(a) * 10.0
+            y: y + std.f32.sin(a) * 6.0
+            vx, vy,
+            life: 1.4 + (i % 3).to_f32() * 0.25
+            max_life: 1.65
+            size: 10.0 + (i % 3).to_f32() * 3.0
+            col_idx: (col_idx + i) % 6
+        })
+    }
+}
+
+pub fn count_car_riders(w: World) -> u32 {
+    let n: u32 = 0
+    for p in w.people {
+        if p.in_car { n += 1 }
+    }
+    n
+}
+
+pub fn count_bus_riders(w: World) -> u32 {
+    let n: u32 = 0
+    for p in w.people {
+        if p.in_bus { n += 1 }
+    }
+    n
+}
+
+/// Is spot occupied by someone standing in place (sc, house)?
+pub fn is_spot_taken(w: World, sc: Scene, house: u32, s: Spot, ignore_idx: i32) -> bool {
+    match s {
+        .None | .Car | .Bus => return false
+        _ => {}
+    }
+    for i in 0..w.people.len() {
+        if i.to_i32() == ignore_idx { continue }
+        let p = w.people[i]
+        if p.held { continue }
+        if !is_in_view(p, sc, house) { continue }
+        if spot_eq(p.spot, s) { return true }
+    }
+    false
+}
+
+pub fn find_free_spot(w: World, sc: Scene, house: u32, prefer: Spot, is_pet: bool) -> Spot {
+    let has_pref = match prefer { .None => false, _ => true }
+    if has_pref && !is_spot_taken(w, sc, house, prefer, -1) {
+        return prefer
+    }
+
+    match sc {
+        .Home => {
+            if is_pet {
+                let pet_spots: [Spot; 4] = [.DogBowl, .Yard, .Rug, .Sofa]
+                for s in pet_spots {
+                    if !is_spot_taken(w, sc, house, s, -1) { return s }
+                }
+                return .Yard
+            }
+            let home_spots: [Spot; 12] = [
+                .Kitchen1, .Kitchen2, .Kitchen3, .Sofa, .Rug,
+                .Bath, .MasterBedL, .MasterBedR, .BunkBot, .BunkTop, .Crib, .Yard,
+            ]
+            for s in home_spots {
+                if !is_spot_taken(w, sc, house, s, -1) { return s }
+            }
+            .Yard
+        }
+        .School => {
+            let school_spots: [Spot; 14] = [
+                .Desk1, .Desk2, .Desk3, .Lunch1, .Lunch2,
+                .Beanbag1, .Beanbag2,
+                .Easel, .Piano, .Science,
+                .Slide, .Swing, .SchoolYard, .TeacherDesk,
+            ]
+            for s in school_spots {
+                if !is_spot_taken(w, sc, house, s, -1) { return s }
+            }
+            .SchoolYard
+        }
+        .Park => {
+            if is_pet {
+                let pet_spots: [Spot; 3] = [.ParkLawn, .DuckPond, .Picnic4]
+                for s in pet_spots {
+                    if !is_spot_taken(w, sc, house, s, -1) { return s }
+                }
+                return .ParkLawn
+            }
+            let park_spots: [Spot; 11] = [
+                .Picnic1, .Picnic2, .Picnic3, .Picnic4,
+                .ParkBench1, .ParkBench2,
+                .DuckPond, .IceCream,
+                .TreeSwing, .TreeSlide, .ParkLawn,
+            ]
+            for s in park_spots {
+                if !is_spot_taken(w, sc, house, s, -1) { return s }
+            }
+            .ParkLawn
+        }
+        .Street => .Yard
+    }
+}
+
+/// Place person i standing at place (sc, house) in a free spot there.
+pub fn place_person_at(mut w: World, i: u64, sc: Scene, house: u32) {
+    if i >= w.people.len() { return }
+    let p = w.people[i]
+    let dest: Scene = if is_street_scene(sc) { .Home } else { sc }
+    p.loc = dest
+    if is_home_scene(dest) { p.loc_house = house % 4 }
+    p.in_bus = false
+    p.in_car = false
+    p.held = false
+    p.moving = false
+    p.sway = 0.0
+    let sp = find_free_spot(w, dest, p.loc_house, .None, p.is_pet)
+    let (sx, sy, fl) = spot_pos(sp)
+    p.spot = sp
+    p.x = sx
+    p.y = sy
+    p.floor = fl
+    p.happy_timer = 2.4
+    w.people[i] = p
+}
+
+pub fn dedupe_scene_spots(mut w: World, sc: Scene, house: u32) {
+    if is_street_scene(sc) { return }
+    for i in 0..w.people.len() {
+        let p = w.people[i]
+        if p.held || !is_in_view(p, sc, house) { continue }
+        let has_s = match p.spot { .None | .Car | .Bus => false, _ => true }
+        if !has_s { continue }
+        if is_spot_taken(w, sc, house, p.spot, i.to_i32()) {
+            let free = find_free_spot(w, sc, house, .None, p.is_pet)
+            let (sx, sy, fl) = spot_pos(free)
+            p.spot = free
+            p.x = sx
+            p.y = sy
+            p.floor = fl
+            w.people[i] = p
+        }
+    }
+}
+
+/// Cleanly settle any in-progress bus/car ride or drag before the camera moves.
+/// - A vehicle that is actively driving delivers ONLY its riders to its explicit destination.
+/// - A vehicle that is parked/waiting with riders aboard unloads them at the vehicle's own place.
+/// - Non-riders are NEVER touched. Nobody's location changes because of a camera move alone.
+pub fn settle_transit_for_swap(mut w: World) {
+    // A character pulled out of the tray but never dropped simply stays where they were.
+    if w.held_idx >= 0 && w.held_from_tray {
+        let hi = w.held_idx.to_u64()
+        if hi < w.people.len() {
+            let p = w.people[hi]
+            p.held = false
+            p.sway = 0.0
+            w.people[hi] = p
+        }
+    }
+    w.held_from_tray = false
+
+    let bus_moving = match w.bus.state { .Leaving | .Returning => true, _ => false }
+    let car_moving = match w.car.state { .DrivingOut | .Arriving => true, _ => false }
+
+    for i in 0..w.people.len() {
+        let p = w.people[i]
+        if p.in_bus {
+            let (ds, dh) = if bus_moving { (w.bus.dest, w.bus.dest_house) } else { (w.bus.at_scene, w.bus.at_house) }
+            place_person_at(mut w, i, ds, dh)
+        } else if p.in_car {
+            let (ds, dh) = if car_moving { (w.car.dest, w.car.dest_house) } else { (w.car.at_scene, w.car.at_house) }
+            place_person_at(mut w, i, ds, dh)
+        } else if p.held {
+            p.held = false
+            p.moving = false
+            p.sway = 0.0
+            p.spot = w.drag_orig_spot
+            p.x = w.drag_orig_x
+            p.y = w.drag_orig_y
+            p.floor = w.drag_orig_floor
+            w.people[i] = p
+        }
+    }
+
+    w.held_idx = -1
+    w.drag_moved = false
+    w.hover_spot = .None
+    w.hover_person = -1
+    w.car_picker_open = false
+    w.bus = Bus { state: .Away, x: 1460.0, honked: false, flash: 0.0, wheel_rot: 0.0, dest: .School, dest_house: 0, at_scene: .Home, at_house: 0 }
+    w.car.state = .Parked
+    w.car.wheel_rot = 0.0
+}
+
+/// Move ONLY the camera to look at house house_idx. Nobody's location changes.
+pub fn enter_house(mut w: World, house_idx: u32, mut g: b2d.Game, sfx: Sfx, play_audio: bool) needs { b2d.Host } {
+    w.math.open = false
+    w.maker_open = false
+    settle_transit_for_swap(mut w)
+    w.active_house = house_idx % 4
+    apply_house_style(mut w)
+    w.scene = .Home
+    w.hover_house = -1
+    w.car.x = car_park_x_for(.Home)
+    w.tray_house = w.active_house
+    if play_audio { g.play(sfx.swap) }
+}
+
+/// Top-bar scene buttons ONLY move the camera. They never teleport anyone.
+pub fn switch_scene(mut w: World, target: Scene, mut g: b2d.Game, sfx: Sfx) needs { b2d.Host } {
+    w.math.open = false
+    if w.editing_name {
+        w.editing_name = false
+        g.type_text(false)
+    }
+    let next_scene: Scene = if scene_eq(w.scene, target) { .Home } else { target }
+    settle_transit_for_swap(mut w)
+    w.scene = next_scene
+    if is_street_scene(next_scene) { w.hover_house = -1 }
+    w.car.x = car_park_x_for(next_scene)
+    g.play(sfx.swap)
+}
+
+/// Point the camera at wherever the riders were just delivered.
+pub fn follow_camera_to(mut w: World, sc: Scene, house: u32) {
+    w.scene = if is_street_scene(sc) { .Home } else { sc }
+    if is_home_scene(w.scene) {
+        w.active_house = house % 4
+        apply_house_style(mut w)
+        w.tray_house = w.active_house
+    }
+    w.car.x = car_park_x_for(w.scene)
+}
+
+/// Start driving the loaded Family Car to an explicit destination chosen in the picker.
+pub fn start_car_trip_to(mut w: World, dest: Scene, dest_house: u32, mut g: b2d.Game, sfx: Sfx, play_audio: bool) needs { b2d.Host } {
+    let parked = match w.car.state { .Parked => true, _ => false }
+    if !parked { return }
+    w.car_picker_open = false
+    if count_car_riders(w) == 0 {
+        if play_audio { g.play(sfx.honk) }
+        return
+    }
+    if is_street_scene(dest) { return }
+    w.car.dest = dest
+    w.car.dest_house = dest_house % 4
+    w.car.at_scene = w.scene
+    w.car.at_house = w.active_house
+    w.car.state = .DrivingOut
+    if play_audio { g.play(sfx.honk) }
+    spawn_burst(mut w, .Star, w.car.x + 82.0, car_ground_y_for(w.scene) - 48.0, 6, 3)
+}
+
+pub fn start_bus_trip(mut w: World, mut g: b2d.Game, sfx: Sfx, play_audio: bool) needs { b2d.Host } {
+    let waiting = match w.bus.state { .Waiting => true, _ => false }
+    if !waiting { return }
+    let riders = count_bus_riders(w)
+    if riders == 0 {
+        // Clicking an empty waiting bus cleanly dismisses it without transferring anyone!
+        w.bus.dest = w.scene
+        w.bus.dest_house = w.active_house
+        w.bus.state = .Leaving
+        if play_audio { g.play(sfx.pop) }
+        return
+    }
+    if is_school_scene(w.scene) {
+        // Ride home to the house the bus is shuttling for.
+        w.bus.dest = .Home
+        w.bus.dest_house = w.bus.at_house % 4
+    } else {
+        w.bus.dest = .School
+        w.bus.dest_house = w.active_house
+        w.bus.at_scene = .Home
+        w.bus.at_house = w.active_house
+    }
+    w.bus.state = .Leaving
+    if play_audio { g.play(sfx.honk) }
+    spawn_burst(mut w, .Star, w.bus.x, CURB_Y - 40.0, 6, 3)
+}
+
+pub fn summon_bus(mut w: World, mut g: b2d.Game, sfx: Sfx) needs { b2d.Host } {
+    if is_park_scene(w.scene) || is_street_scene(w.scene) { return }
+    match w.bus.state {
+        .Away => {
+            w.bus.state = .Arriving
+            w.bus.x = 1480.0
+            w.bus.honked = false
+            w.bus.at_scene = w.scene
+            w.bus.at_house = w.active_house
+            if is_school_scene(w.scene) {
+                w.bus.dest = .Home
+                w.bus.dest_house = w.active_house
+            } else {
+                w.bus.dest = .School
+                w.bus.dest_house = w.active_house
+            }
+            g.play(sfx.honk)
+        }
+        .Waiting => {
+            start_bus_trip(mut w, mut g, sfx, true)
+        }
+        _ => {}
+    }
+}
+
+/// Tight ~40px snap ONLY to unoccupied drop-zone circles (and generous 92px snap for waiting Bus / parked Car).
+/// Dropping anywhere else places the character freely right where you let go!
+pub fn nearest_drop_spot(w: World, mx: f32, my: f32, is_pet: bool, ignore_idx: i32) -> Spot {
+    let best: Spot = .None
+    let best_d: f32 = 96.0
+    let car_parked = match w.car.state { .Parked => true, _ => false }
+    let bus_waiting = match w.bus.state { .Waiting => true, _ => false }
+    let snap_r: f32 = 40.0
+    let veh_r: f32 = 92.0
+
+    match w.scene {
+        .School => {
+            let spots: [Spot; 16] = [
+                .TeacherDesk, .Desk1, .Desk2, .Desk3,
+                .Easel, .Lunch1, .Lunch2,
+                .Beanbag1, .Beanbag2,
+                .Piano, .Science,
+                .Slide, .Swing, .SchoolYard,
+                .Bus, .Car,
+            ]
+            for s in spots {
+                let is_bus = match s { .Bus => true, _ => false }
+                let is_car = match s { .Car => true, _ => false }
+                if is_bus {
+                    if !bus_waiting || is_pet { continue }
+                } else if is_car {
+                    if !car_parked { continue }
+                } else {
+                    if is_spot_taken(w, .School, 0, s, ignore_idx) { continue }
+                }
+                let (sx, sy, _) = spot_pos_for_world(w, s)
+                let rad = if is_bus || is_car { veh_r } else { snap_r }
+                let d = std.f32.hypot(mx - sx, my - (sy - 32.0))
+                if d < rad && d < best_d {
+                    best_d = d
+                    best = s
+                }
+            }
+        }
+        .Park => {
+            let spots: [Spot; 12] = [
+                .TreeSlide, .TreeSwing,
+                .Picnic1, .Picnic2, .Picnic3, .Picnic4,
+                .ParkBench1, .ParkBench2,
+                .DuckPond, .IceCream, .ParkLawn,
+                .Car,
+            ]
+            for s in spots {
+                let is_car = match s { .Car => true, _ => false }
+                if is_car {
+                    if !car_parked { continue }
+                } else {
+                    if is_spot_taken(w, .Park, 0, s, ignore_idx) { continue }
+                }
+                let (sx, sy, _) = spot_pos_for_world(w, s)
+                let rad = if is_car { veh_r } else { snap_r }
+                let d = std.f32.hypot(mx - sx, my - (sy - 28.0))
+                if d < rad && d < best_d {
+                    best_d = d
+                    best = s
+                }
+            }
+        }
+        .Home => {
+            let spots: [Spot; 15] = [
+                .MasterBedL, .MasterBedR, .Crib, .BunkBot, .BunkTop,
+                .Bath,
+                .Kitchen1, .Kitchen2, .Kitchen3,
+                .Sofa, .Rug, .DogBowl, .Yard,
+                .Bus, .Car,
+            ]
+            for s in spots {
+                let is_bus = match s { .Bus => true, _ => false }
+                let is_car = match s { .Car => true, _ => false }
+                if is_bus {
+                    if !bus_waiting || is_pet { continue }
+                } else if is_car {
+                    if !car_parked { continue }
+                } else {
+                    let is_bowl = match s { .DogBowl => true, _ => false }
+                    if is_bowl && !is_pet { continue }
+                    if is_spot_taken(w, .Home, w.active_house, s, ignore_idx) { continue }
+                }
+                let (sx, sy, _) = spot_pos_for_world(w, s)
+                let rad = if is_car || is_bus { veh_r } else { snap_r }
+                let d = std.f32.hypot(mx - sx, my - (sy - 30.0))
+                if d < rad && d < best_d {
+                    best_d = d
+                    best = s
+                }
+            }
+        }
+        .Street => {}
+    }
+    best
+}
+
+pub fn spot_matches_want(s: Spot, want: Want) -> bool {
+    match want {
+        .Snack   => match s { .Kitchen1 | .Kitchen2 | .Kitchen3 | .Lunch1 | .Lunch2 | .Picnic1 | .Picnic2 | .Picnic3 | .Picnic4 | .IceCream => true, _ => false }
+        .Sleep   => match s { .MasterBedL | .MasterBedR | .Crib | .BunkBot | .BunkTop | .Sofa | .ParkBench1 | .ParkBench2 | .Picnic1 | .Picnic2 | .Picnic3 | .Picnic4 => true, _ => false }
+        .Bath    => match s { .Bath => true, _ => false }
+        .School  => match s { .Bus => true, _ => false }
+        .Play    => match s { .Rug | .Sofa | .Slide | .Swing | .SchoolYard | .TreeSwing | .TreeSlide | .DuckPond | .ParkLawn => true, _ => false }
+        .Pet     => match s { .Yard | .Rug | .ParkLawn | .Picnic1 | .Picnic2 | .Picnic3 | .Picnic4 => true, _ => false }
+        .Bone    => match s { .DogBowl | .ParkLawn => true, _ => false }
+        .Study   => match s { .Desk1 | .Desk2 | .Desk3 | .TeacherDesk | .Beanbag1 | .Beanbag2 => true, _ => false }
+        .Art     => match s { .Easel | .Science => true, _ => false }
+        .Music   => match s { .Piano => true, _ => false }
+        .Recess  => match s { .Slide | .Swing | .SchoolYard | .TreeSwing | .TreeSlide | .DuckPond | .ParkLawn => true, _ => false }
+        .HomeBus => match s { .Bus => true, _ => false }
+        .None    => false
+    }
+}
+
+/// Checks whether a person satisfies a want either by occupying a matching spot
+/// OR by standing/hanging out right next to a matching station (enabling shared play & lunch!).
+pub fn person_satisfies_want(p: Person, want: Want) -> bool {
+    if spot_matches_want(p.spot, want) { return true }
+    let none = match want { .None => true, _ => false }
+    if none { return false }
+
+    match p.loc {
+        .Home => {
+            let spots: [Spot; 13] = [
+                .MasterBedL, .MasterBedR, .Crib, .BunkBot, .BunkTop,
+                .Bath, .Kitchen1, .Kitchen2, .Kitchen3,
+                .Sofa, .Rug, .DogBowl, .Yard,
+            ]
+            for s in spots {
+                if spot_matches_want(s, want) {
+                    let (sx, sy, fl) = spot_pos(s)
+                    if p.floor == fl && std.f32.abs(p.x - sx) <= 78.0 && std.f32.abs(p.y - sy) <= 56.0 {
+                        return true
+                    }
+                }
+            }
+        }
+        .School => {
+            let spots: [Spot; 14] = [
+                .TeacherDesk, .Desk1, .Desk2, .Desk3,
+                .Easel, .Lunch1, .Lunch2,
+                .Beanbag1, .Beanbag2,
+                .Piano, .Science,
+                .Slide, .Swing, .SchoolYard,
+            ]
+            for s in spots {
+                if spot_matches_want(s, want) {
+                    let (sx, sy, fl) = spot_pos(s)
+                    if p.floor == fl && std.f32.abs(p.x - sx) <= 78.0 && std.f32.abs(p.y - sy) <= 56.0 {
+                        return true
+                    }
+                }
+            }
+        }
+        .Park => {
+            let spots: [Spot; 11] = [
+                .Picnic1, .Picnic2, .Picnic3, .Picnic4,
+                .ParkBench1, .ParkBench2,
+                .DuckPond, .IceCream,
+                .TreeSwing, .TreeSlide, .ParkLawn,
+            ]
+            for s in spots {
+                if spot_matches_want(s, want) {
+                    let (sx, sy, fl) = spot_pos(s)
+                    if p.floor == fl && std.f32.abs(p.x - sx) <= 82.0 && std.f32.abs(p.y - sy) <= 58.0 {
+                        return true
+                    }
+                }
+            }
+        }
+        .Street => {}
+    }
+    false
+}
+
+fn feed_hungry_at_school(mut w: World, fx: f32, fy: f32, mut g: b2d.Game, sfx: Sfx) needs { b2d.Host } {
+    for i in 0..w.people.len() {
+        let p = w.people[i]
+        if !is_in_view(p, .School, 0) { continue }
+        let hungry = match p.want { .Snack => true, _ => false }
+        if hungry {
+            satisfy_person_want(mut w, i, mut g, sfx, true)
+            return
+        }
+    }
+    spawn_burst(mut w, .Heart, fx, fy - 24.0, 4, 0)
+    g.play(sfx.giggle)
+}
+
+fn next_want_for(p: Person, idx: u64, night: bool, frame: u32) -> Want {
+    if p.is_pet {
+        let c0: Want = if ((idx + (frame / 300).to_u64()) % 2) == 0 { .Bone } else { .Pet }
+        if !person_satisfies_want(p, c0) { return c0 }
+        let c1: Want = match c0 { .Bone => .Pet, _ => .Bone }
+        if !person_satisfies_want(p, c1) { return c1 }
+        return .None
+    }
+
+    match p.loc {
+        .School => {
+            let cands: [Want; 5] = [.Study, .Art, .Music, .Recess, .Snack]
+            let start = (idx + (frame / 300).to_u64()) % 5
+            for k in 0..5u64 {
+                let c = cands[(start + k) % 5]
+                if !person_satisfies_want(p, c) { return c }
+            }
+            .None
+        }
+        .Park => {
+            if night {
+                if !person_satisfies_want(p, .Sleep) { return .Sleep }
+                return .None
+            }
+            let cands: [Want; 3] = [.Snack, .Play, .Recess]
+            let start = (idx + (frame / 300).to_u64()) % 3
+            for k in 0..3u64 {
+                let c = cands[(start + k) % 3]
+                if !person_satisfies_want(p, c) { return c }
+            }
+            .None
+        }
+        .Home => {
+            if night {
+                if !person_satisfies_want(p, .Sleep) { return .Sleep }
+                return .None
+            }
+            // Kids-only School needs: ONLY BigKid and LittleKid can roll .School!
+            let is_school_kid = match p.age {
+                .BigKid | .LittleKid => true
+                _ => false
+            }
+            if is_school_kid {
+                let cands: [Want; 4] = [.Snack, .Bath, .Play, .School]
+                let start = (idx + (frame / 300).to_u64()) % 4
+                for k in 0..4u64 {
+                    let c = cands[(start + k) % 4]
+                    if !person_satisfies_want(p, c) { return c }
+                }
+            } else {
+                let cands: [Want; 3] = [.Snack, .Bath, .Play]
+                let start = (idx + (frame / 300).to_u64()) % 3
+                for k in 0..3u64 {
+                    let c = cands[(start + k) % 3]
+                    if !person_satisfies_want(p, c) { return c }
+                }
+            }
+            .None
+        }
+        .Street => .None
+    }
+}
+
+fn count_active_wants(w: World) -> u32 {
+    let n: u32 = 0
+    for p in w.people {
+        if !is_in_view(p, w.scene, w.active_house) { continue }
+        let has_w = match p.want { .None => false, _ => true }
+        if has_w { n += 1 }
+    }
+    n
+}
+
+fn satisfy_person_want(mut w: World, idx: u64, mut g: b2d.Game, sfx: Sfx, play_audio: bool) needs { b2d.Host } {
+    if idx >= w.people.len() { return }
+    let p = w.people[idx]
+    let was_bone = match p.want { .Bone => true, _ => false }
+    p.want = .None
+    p.auto_fill_timer = 0.0
+    p.want_timer = 40.0 + (idx % 4).to_f32() * 6.0
+    p.happy_timer = 2.8
+    w.people[idx] = p
+
+    if is_school_scene(w.scene) {
+        w.stars += 1
+        w.star_pulse = 1.0
+        spawn_burst(mut w, .Star, p.x, p.y - 62.0, 5, 3)
+    } else {
+        w.hearts += 1
+        w.heart_pulse = 1.0
+        if was_bone || p.is_pet {
+            spawn_burst(mut w, .Bone, p.x, p.y - 42.0, 4, 0)
+            spawn_burst(mut w, .Heart, p.x, p.y - 54.0, 4, 0)
+        } else {
+            spawn_burst(mut w, .Heart, p.x, p.y - 62.0, 4, p.outfit_col)
+            spawn_burst(mut w, .Star, p.x, p.y - 52.0, 3, 3)
+        }
+    }
+    if play_audio { g.play(sfx.chime) }
+}
+
+pub fn place_at_spot(mut w: World, idx: u64, s: Spot, mut g: b2d.Game, sfx: Sfx, play_audio: bool) needs { b2d.Host } {
+    if idx >= w.people.len() { return }
+    let p = w.people[idx]
+    let chosen = s
+
+    // Dropping in the current view puts this character here (persistent location).
+    p.loc = w.scene
+    if is_home_scene(w.scene) { p.loc_house = w.active_house }
+
+    // Prevent two characters from ever stacking on the same non-vehicle spot!
+    if is_spot_taken(w, w.scene, w.active_house, chosen, idx.to_i32()) {
+        chosen = find_free_spot(w, w.scene, w.active_house, .None, p.is_pet)
+    }
+
+    let (sx, sy, fl) = spot_pos_for_world(w, chosen)
+    p.spot = chosen
+    p.moving = false
+    p.held = false
+    p.sway = 0.0
+    p.auto_fill_timer = 0.0
+    p.x = sx
+    p.y = sy
+    p.floor = fl
+
+    let is_bus = match chosen { .Bus => true, _ => false }
+    if is_bus && !p.is_pet {
+        p.in_bus = true
+        p.happy_timer = 2.0
+        spawn_burst(mut w, .Star, sx, sy - 54.0, 3, 3)
+        if play_audio { g.play(sfx.giggle) }
+        w.people[idx] = p
+        return
+    }
+
+    let is_car = match chosen { .Car => true, _ => false }
+    if is_car {
+        p.in_car = true
+        p.happy_timer = 2.0
+        spawn_burst(mut w, .Heart, sx, sy - 54.0, 3, p.outfit_col)
+        if play_audio { g.play(sfx.giggle) }
+        w.people[idx] = p
+        return
+    }
+
+    let is_bath = match chosen { .Bath => true, _ => false }
+    if is_bath && play_audio {
+        g.play(sfx.splash)
+        spawn_burst(mut w, .Bubble, sx, sy - 42.0, 5, 4)
+    }
+
+    let is_piano = match chosen { .Piano => true, _ => false }
+    if is_piano && play_audio {
+        g.play(sfx.chime)
+        spawn_burst(mut w, .Note, sx, sy - 68.0, 4, 2)
+    }
+
+    let is_slide = match chosen { .Slide | .TreeSlide | .TreeSwing => true, _ => false }
+    if is_slide && play_audio {
+        g.play(sfx.giggle)
+        spawn_burst(mut w, .Star, sx, sy - 56.0, 4, 3)
+    }
+
+    let is_ice = match chosen { .IceCream => true, _ => false }
+    if is_ice {
+        p.happy_timer = 3.0
+        spawn_burst(mut w, .Heart, sx, sy - 62.0, 4, 0)
+        if play_audio { g.play(sfx.giggle) }
+    }
+
+    let is_bowl = match chosen { .DogBowl | .ParkLawn => p.is_pet, _ => false }
+    if is_bowl {
+        p.happy_timer = 3.2
+        spawn_burst(mut w, .Bone, sx, sy - 34.0, 4, 0)
+        spawn_burst(mut w, .Heart, sx, sy - 46.0, 3, 0)
+        if play_audio { g.play(sfx.giggle) }
+    }
+
+    w.people[idx] = p
+
+    if spot_matches_want(chosen, p.want) {
+        satisfy_person_want(mut w, idx, mut g, sfx, play_audio)
+    } else if play_audio && !is_bath && !is_piano && !is_slide && !is_ice && !is_bowl {
+        g.play(sfx.drop)
+    }
+}
+
+fn treat_puppy(mut w: World, target_spot: Spot, mut g: b2d.Game, sfx: Sfx) needs { b2d.Host } {
+    for i in 0..w.people.len() {
+        let p = w.people[i]
+        if p.is_pet && is_in_view(p, w.scene, w.active_house) {
+            place_at_spot(mut w, i, target_spot, mut g, sfx, true)
+            return
+        }
+    }
+    let (bx, by, _) = spot_pos(target_spot)
+    spawn_burst(mut w, .Bone, bx, by - 26.0, 4, 0)
+    g.play(sfx.pop)
+}
+
+fn feed_hungry_at_park(mut w: World, fx: f32, fy: f32, mut g: b2d.Game, sfx: Sfx) needs { b2d.Host } {
+    for i in 0..w.people.len() {
+        let p = w.people[i]
+        if !is_in_view(p, .Park, 0) { continue }
+        let hungry = match p.want { .Snack => true, _ => false }
+        if hungry {
+            satisfy_person_want(mut w, i, mut g, sfx, true)
+            return
+        }
+    }
+    spawn_burst(mut w, .Heart, fx, fy - 24.0, 4, 0)
+    g.play(sfx.giggle)
+}
+
+fn handle_top_bar_and_sky(mut w: World, mut g: b2d.Game, sfx: Sfx, mx: f32, my: f32) -> bool needs { b2d.Host } {
+    // Sky Sun/Moon click
+    if std.f32.hypot(mx - SUN_X, my - SUN_Y) <= SUN_R + 10.0 {
+        w.night = !w.night
+        g.play(sfx.swap)
+        spawn_burst(mut w, .Star, SUN_X, SUN_Y, 5, 3)
+        return true
+    }
+
+    // Optional Math Sheet button (only visible at School)
+    if is_school_scene(w.scene) {
+        if mx >= MATH_BTN_X && mx <= MATH_BTN_X + BTN_SIZE && my >= BTN_Y && my <= BTN_Y + BTN_SIZE {
+            w.math.open = !w.math.open
+            g.play(sfx.pop)
+            return true
+        }
+    }
+
+    // 8 permanent top-right icon buttons:
+    // 0: Day/Night, 1: Palette, 2: Backdrop, 3: Neighborhood Street, 4: School/Home, 5: Sunny Park/Home, 6: School Bus, 7: Character Maker
+    for i in 0..8u32 {
+        let bx = BTN_X0 + i.to_f32() * (BTN_SIZE + BTN_GAP)
+        if mx >= bx && mx <= bx + BTN_SIZE && my >= BTN_Y && my <= BTN_Y + BTN_SIZE {
+            match i {
+                0 => {
+                    w.night = !w.night
+                    g.play(sfx.swap)
+                }
+                1 => {
+                    w.palette_idx = (w.palette_idx + 1) % 4
+                    sync_active_house(mut w)
+                    g.play(sfx.swap)
+                    spawn_burst(mut w, .Heart, 640.0, 190.0, 4, w.palette_idx)
+                }
+                2 => {
+                    w.backdrop = match w.backdrop {
+                        .Suburb => .City
+                        .City   => .Farm
+                        .Farm   => .Suburb
+                    }
+                    sync_active_house(mut w)
+                    g.play(sfx.swap)
+                }
+                3 => {
+                    switch_scene(mut w, .Street, mut g, sfx)
+                }
+                4 => {
+                    switch_scene(mut w, .School, mut g, sfx)
+                }
+                5 => {
+                    switch_scene(mut w, .Park, mut g, sfx)
+                }
+                6 => {
+                    summon_bus(mut w, mut g, sfx)
+                }
+                _ => {
+                    let perm = count_in_house(w, w.active_house % 4).to_u64()
+                    if perm > 0 && w.maker_idx.to_u64() >= perm { w.maker_idx = (perm - 1).to_u32() }
+                    w.maker_open = !w.maker_open
+                    g.play(sfx.pop)
+                }
+            }
+            return true
+        }
+    }
+    false
+}
+
+pub fn handle_world_input(mut w: World, mut g: b2d.Game, sfx: Sfx) needs { b2d.Host } {
+    if w.maker_open || w.math.open { return }
+    let m = g.mouse()
+    let mx = m.x
+    let my = m.y
+    let vx = mx - w.last_mx
+    w.last_mx = mx
+
+    // Keyboard shortcuts
+    if g.pressed(.N) { w.night = !w.night; g.play(sfx.swap) }
+    if g.pressed(.P) { w.palette_idx = (w.palette_idx + 1) % 4; sync_active_house(mut w); g.play(sfx.swap) }
+    if g.pressed(.B) {
+        w.backdrop = match w.backdrop { .Suburb => .City, .City => .Farm, .Farm => .Suburb }
+        sync_active_house(mut w)
+        g.play(sfx.swap)
+    }
+    if g.pressed(.S) { summon_bus(mut w, mut g, sfx) }
+    if g.pressed(.M) { w.maker_open = true; g.play(sfx.pop) }
+    if g.pressed(.Tab) {
+        let nxt: Scene = match w.scene { .Home => .School, .School => .Park, .Park => .Street, .Street => .Home }
+        switch_scene(mut w, nxt, mut g, sfx)
+    }
+
+    // Update hovered character for subtle pastel name pill
+    w.hover_person = -1
+    if !is_street_scene(w.scene) && w.held_idx < 0 {
+        for i in 0..w.people.len() {
+            let p = w.people[i]
+            if !is_in_view(p, w.scene, w.active_house) { continue }
+            let hit_y = if p.is_pet { p.y - 20.0 } else { p.y - 42.0 * age_scale(p.age) }
+            let hit_r = if p.is_pet { 32.0 } else { 38.0 }
+            if std.f32.hypot(mx - p.x, my - hit_y) <= hit_r {
+                w.hover_person = i.to_i32()
+            }
+        }
+    }
+
+    // Neighborhood Street hover & click handling
+    if is_street_scene(w.scene) {
+        w.hover_house = street_house_hit(mx, my)
+        if g.mouse_pressed(.Left) {
+            if handle_top_bar_and_sky(mut w, mut g, sfx, mx, my) { return }
+            let hit_h = street_house_hit(mx, my)
+            if hit_h >= 0 {
+                enter_house(mut w, hit_h.to_u32(), mut g, sfx, true)
+                return
+            }
+        }
+        return
+    }
+
+    // Right-click on any character OR their thought bubble gently dismisses their need!
+    if g.mouse_pressed(.Right) {
+        for i in 0..w.people.len() {
+            let p = w.people[i]
+            if !is_in_view(p, w.scene, w.active_house) { continue }
+            let has_w = match p.want { .None => false, _ => true }
+            if !has_w { continue }
+            let hit_y = if p.is_pet { p.y - 20.0 } else { p.y - 42.0 * age_scale(p.age) }
+            let bh = if p.is_pet { 56.0 } else { 104.0 * age_scale(p.age) }
+            let bubble_y = p.y - bh - 26.0
+            let on_char = std.f32.hypot(mx - p.x, my - hit_y) <= 44.0
+            let on_bub  = std.f32.hypot(mx - p.x, my - bubble_y) <= 36.0
+            if on_char || on_bub {
+                p.want = .None
+                p.auto_fill_timer = 0.0
+                p.want_timer = 44.0 + (i % 3).to_f32() * 5.0
+                p.happy_timer = 0.9
+                w.people[i] = p
+                spawn_burst(mut w, .Star, p.x, bubble_y, 3, 3)
+                g.play(sfx.pop)
+                return
+            }
+        }
+    }
+
+    if g.mouse_pressed(.Left) {
+        if handle_top_bar_and_sky(mut w, mut g, sfx, mx, my) { return }
+
+        // Car destination picker (checked before anything in the world)
+        if w.car_picker_open {
+            let slot = picker_hit(w, mx, my)
+            if slot >= 0 {
+                if slot.to_u32() == current_dest_slot(w) {
+                    g.play(sfx.boop)
+                    return
+                }
+                if slot < 4 {
+                    start_car_trip_to(mut w, .Home, slot.to_u32(), mut g, sfx, true)
+                } else if slot == 4 {
+                    start_car_trip_to(mut w, .School, w.active_house, mut g, sfx, true)
+                } else {
+                    start_car_trip_to(mut w, .Park, w.active_house, mut g, sfx, true)
+                }
+                return
+            }
+            if !picker_contains(w, mx, my) {
+                let cy = car_ground_y_for(w.scene)
+                let in_car_box = mx >= w.car.x - 8.0 && mx <= w.car.x + 174.0 && my >= cy - 112.0 && my <= cy + 20.0
+                if !in_car_box { w.car_picker_open = false }
+            }
+        }
+
+        // Character Tray: handle, tabs, close chevron, and drag-out portraits
+        if tray_visible(w) {
+            if !tray_is_open(w) && handle_rect_hit(mx, my) {
+                w.tray_open = true
+                w.tray_house = w.active_house % 4
+                g.play(sfx.pop)
+                return
+            }
+            if tray_is_open(w) && my >= tray_top(w) {
+                let tab = tray_tab_hit(w, mx, my)
+                if tab >= 0 {
+                    w.tray_house = tab.to_u32()
+                    g.play(sfx.pop)
+                    return
+                }
+                let tcy = tray_top(w) + TRAY_H * 0.5
+                if std.f32.hypot(mx - (W - 44.0), my - tcy) <= 18.0 {
+                    w.tray_open = false
+                    g.play(sfx.pop)
+                    return
+                }
+                let gi = tray_portrait_hit(w, mx, my)
+                if gi >= 0 {
+                    let hp = w.people[gi.to_u64()]
+                    // Someone riding a vehicle can't be pulled out mid-ride.
+                    if hp.in_bus || hp.in_car { g.play(sfx.boop); return }
+                    w.held_idx = gi
+                    w.held_from_tray = true
+                    w.drag_start_x = mx
+                    w.drag_start_y = my
+                    w.drag_orig_spot = hp.spot
+                    w.drag_orig_x = hp.x
+                    w.drag_orig_y = hp.y
+                    w.drag_orig_floor = hp.floor
+                    w.drag_moved = false
+                    g.play(sfx.pickup)
+                    return
+                }
+                return
+            }
+        }
+
+        // Clicking the green Chalkboard at School opens the Math Sheet Mini-Game!
+        if is_school_scene(w.scene) && mx >= CHALK_X && mx <= CHALK_X + CHALK_W && my >= CHALK_Y && my <= CHALK_Y + CHALK_H {
+            w.math.open = true
+            g.play(sfx.chime)
+            return
+        }
+
+        // Check grabbing a family member (or visiting neighbor!) in the current scene (drag-only!)
+        let hit: i32 = -1
+        for i in 0..w.people.len() {
+            let p = w.people[i]
+            if !is_in_view(p, w.scene, w.active_house) { continue }
+            let hit_y = if p.is_pet { p.y - 20.0 } else { p.y - 42.0 * age_scale(p.age) }
+            let hit_r = if p.is_pet { 32.0 } else { 38.0 }
+            if std.f32.hypot(mx - p.x, my - hit_y) <= hit_r {
+                hit = i.to_i32()
+            }
+        }
+
+        if hit >= 0 {
+            let hp = w.people[hit.to_u64()]
+            w.held_idx = hit
+            w.drag_start_x = mx
+            w.drag_start_y = my
+            w.drag_orig_spot = hp.spot
+            w.drag_orig_x = hp.x
+            w.drag_orig_y = hp.y
+            w.drag_orig_floor = hp.floor
+            w.drag_moved = false
+            w.hover_spot = nearest_drop_spot(w, mx, my, hp.is_pet, hit)
+            g.play(sfx.pickup)
+            return
+        }
+
+        // Clicking the Dog Bowl (at Home) or Puppy Bone/Ball (at Park) calls & treats the puppy!
+        if is_home_scene(w.scene) && std.f32.hypot(mx - DOG_BOWL_X, my - (DOG_BOWL_Y - 12.0)) <= 34.0 {
+            treat_puppy(mut w, .DogBowl, mut g, sfx)
+            return
+        }
+        if is_park_scene(w.scene) && std.f32.hypot(mx - 1192.0, my - 534.0) <= 48.0 {
+            treat_puppy(mut w, .ParkLawn, mut g, sfx)
+            return
+        }
+
+        // Clicking the Ice Cream Cart or Picnic Basket at Sunny Park feeds hungry folks with hearts!
+        if is_park_scene(w.scene) {
+            if mx >= 918.0 && mx <= 1038.0 && my >= 454.0 && my <= 570.0 {
+                feed_hungry_at_park(mut w, 976.0, 504.0, mut g, sfx)
+                return
+            }
+            if mx >= 380.0 && mx <= 592.0 && my >= 522.0 && my <= 596.0 {
+                feed_hungry_at_park(mut w, 485.0, 548.0, mut g, sfx)
+                return
+            }
+        }
+
+        // Clicking the School Cafeteria Lunch Table feeds hungry kids with hearts!
+        if is_school_scene(w.scene) && mx >= 604.0 && mx <= 760.0 && my >= 520.0 && my <= 576.0 {
+            feed_hungry_at_school(mut w, 682.0, 526.0, mut g, sfx)
+            return
+        }
+
+        // Family Car: click a loaded car to open the 6-destination picker; pick where to drive!
+        if car_available_in(w.scene) {
+            let cy = car_ground_y_for(w.scene)
+            let in_car_box = mx >= w.car.x - 8.0 && mx <= w.car.x + 174.0 && my >= cy - 112.0 && my <= cy + 20.0
+            if in_car_box {
+                let parked = match w.car.state { .Parked => true, _ => false }
+                if parked && count_car_riders(w) > 0 {
+                    w.car_picker_open = !w.car_picker_open
+                    g.play(sfx.pop)
+                } else if parked {
+                    w.car_picker_open = false
+                    g.play(sfx.honk)
+                }
+                return
+            }
+        }
+
+        // Clicking the School Bus (or its bouncy green GO > badge) when waiting at curb!
+        if !is_park_scene(w.scene) {
+            let bus_waiting = match w.bus.state { .Waiting => true, _ => false }
+            if bus_waiting && mx >= w.bus.x - 122.0 && mx <= w.bus.x + 122.0 && my >= CURB_Y - 110.0 && my <= CURB_Y + 74.0 {
+                start_bus_trip(mut w, mut g, sfx, true)
+                return
+            }
+        }
+    }
+
+    // Dragging a held family member or visiting neighbor
+    if w.held_idx >= 0 && g.mouse_down(.Left) {
+        let idx = w.held_idx.to_u64()
+        if idx < w.people.len() {
+            if !w.drag_moved && std.f32.hypot(mx - w.drag_start_x, my - w.drag_start_y) > 5.0 {
+                w.drag_moved = true
+            }
+            if w.drag_moved {
+                let p = w.people[idx]
+                p.held = true
+                p.spot = .None
+                p.moving = false
+                p.x = mx
+                p.y = my + 34.0
+                let target_sway = std.f32.max(-0.35, std.f32.min(0.35, vx * 0.018))
+                p.sway = lerp(p.sway, target_sway, 0.25)
+                w.people[idx] = p
+                w.hover_spot = nearest_drop_spot(w, mx, my, p.is_pet, w.held_idx)
+                // Pulled out of the tray: tuck the tray away once we're holding them in the world.
+                if w.held_from_tray && my < TRAY_TOP_OPEN - 4.0 {
+                    w.tray_open = false
+                }
+            }
+        }
+    }
+
+    // Releasing a held family member or visiting neighbor
+    if w.held_idx >= 0 && g.mouse_released(.Left) {
+        let idx = w.held_idx.to_u64()
+        if idx < w.people.len() {
+            let dropped_on_tray = tray_visible(w) && tray_drop_zone(w, mx, my)
+            if w.drag_moved && dropped_on_tray {
+                let p = w.people[idx]
+                let away = !(is_home_scene(p.loc) && p.loc_house == p.home_house)
+                if !w.held_from_tray && away {
+                    // Drop onto the tray to send someone gently back to their own home.
+                    place_person_at(mut w, idx, .Home, p.home_house)
+                    spawn_burst(mut w, .Heart, W * 0.5, H - 110.0, 4, 0)
+                    g.play(sfx.drop)
+                } else {
+                    // Released back onto the tray: leave them exactly where they were.
+                    p.held = false
+                    p.sway = 0.0
+                    p.spot = w.drag_orig_spot
+                    p.x = w.drag_orig_x
+                    p.y = w.drag_orig_y
+                    p.floor = w.drag_orig_floor
+                    w.people[idx] = p
+                }
+            } else if w.drag_moved {
+                let p = w.people[idx]
+                let s = nearest_drop_spot(w, mx, my, p.is_pet, w.held_idx)
+                let has_spot = match s { .None => false, _ => true }
+                if has_spot {
+                    place_at_spot(mut w, idx, s, mut g, sfx, true)
+                } else {
+                    p.held = false
+                    p.sway = 0.0
+                    p.spot = .None
+                    p.auto_fill_timer = 0.0
+                    p.loc = w.scene
+                    if is_home_scene(w.scene) { p.loc_house = w.active_house }
+                    if is_park_scene(w.scene) {
+                        p.floor = 0
+                        p.x = std.f32.max(46.0, std.f32.min(1234.0, mx))
+                        p.y = std.f32.max(506.0, std.f32.min(592.0, my + 30.0))
+                    } else {
+                        let fl: u32 = if mx > HOUSE_RIGHT { 0 } else if my < 395.0 { 2 } else { 1 }
+                        p.floor = fl
+                        p.y = spot_floor_y(fl)
+                        p.x = std.f32.max(HOUSE_X + 36.0, std.f32.min(1210.0, mx))
+                    }
+                    // Gentle side-by-side nudge if dropped directly on top of another character's exact X
+                    for j in 0..w.people.len() {
+                        if j == idx { continue }
+                        let o = w.people[j]
+                        if o.held || !is_in_view(o, w.scene, w.active_house) { continue }
+                        if o.floor == p.floor && std.f32.abs(o.x - p.x) < 22.0 && std.f32.abs(o.y - p.y) < 24.0 {
+                            let shift: f32 = if p.x >= o.x { 30.0 } else { -30.0 }
+                            p.x = std.f32.max(60.0, std.f32.min(1220.0, p.x + shift))
+                            break
+                        }
+                    }
+                    w.people[idx] = p
+                    if person_satisfies_want(p, p.want) {
+                        satisfy_person_want(mut w, idx, mut g, sfx, true)
+                    } else {
+                        g.play(sfx.drop)
+                    }
+                }
+            } else {
+                let p = w.people[idx]
+                p.held = false
+                p.sway = 0.0
+                p.spot = w.drag_orig_spot
+                p.x = w.drag_orig_x
+                p.y = w.drag_orig_y
+                p.floor = w.drag_orig_floor
+                w.people[idx] = p
+            }
+        }
+        w.held_idx = -1
+        w.held_from_tray = false
+        w.drag_moved = false
+        w.hover_spot = .None
+    }
+}
+
+pub fn step_world(mut w: World, mut g: b2d.Game, sfx: Sfx, interactive: bool) needs { b2d.Host } {
+    let dt = std.f32.min(0.05, g.dt())
+    w.time += dt
+    w.frame += 1
+
+    step_math_sheet(mut w, dt)
+
+    let tray_target: f32 = if w.tray_open && tray_visible(w) { 1.0 } else { 0.0 }
+    w.tray_t = lerp(w.tray_t, tray_target, std.f32.min(1.0, dt * 12.0))
+    if std.f32.abs(w.tray_t - tray_target) < 0.01 { w.tray_t = tray_target }
+
+    let target_nt: f32 = if w.night { 1.0 } else { 0.0 }
+    w.night_t = lerp(w.night_t, target_nt, std.f32.min(1.0, dt * 4.5))
+    if w.heart_pulse > 0.0 { w.heart_pulse = std.f32.max(0.0, w.heart_pulse - dt * 2.5) }
+    if w.star_pulse > 0.0  { w.star_pulse  = std.f32.max(0.0, w.star_pulse  - dt * 2.5) }
+
+    // Chimney smoke puffs (at Home only)
+    if is_home_scene(w.scene) {
+        w.smoke_timer -= dt
+        if w.smoke_timer <= 0.0 {
+            w.smoke_timer = 0.55
+            w.particles.push(Particle {
+                kind: .Smoke
+                x: 174.0
+                y: 92.0
+                vx: 8.0 + std.f32.sin(w.time * 1.4) * 5.0
+                vy: -22.0
+                life: 2.2
+                max_life: 2.2
+                size: 9.0
+                col_idx: 0
+            })
+        }
+    }
+
+    // Step Family Car (road trip to any House, School, or the Park; camera follows the riders)
+    match w.car.state {
+        .DrivingOut => {
+            w.car.x += 340.0 * dt
+            w.car.wheel_rot += dt * 11.0
+            if w.frame % 6 == 0 {
+                let cy = car_ground_y_for(w.scene)
+                w.particles.push(Particle {
+                    kind: .Smoke, x: w.car.x - 4.0, y: cy - 10.0,
+                    vx: -32.0, vy: -12.0, life: 0.7, max_life: 0.7, size: 7.0, col_idx: 0,
+                })
+            }
+            if w.car.x > 1360.0 {
+                follow_camera_to(mut w, w.car.dest, w.car.dest_house)
+                w.car.state = .Arriving
+                w.car.x = -220.0
+                w.car_picker_open = false
+            }
+        }
+        .Arriving => {
+            w.car.x += 340.0 * dt
+            w.car.wheel_rot += dt * 11.0
+            let park_x = car_park_x_for(w.scene)
+            if w.car.x >= park_x {
+                w.car.x = park_x
+                w.car.state = .Parked
+                w.car.at_scene = w.car.dest
+                w.car.at_house = w.car.dest_house
+                for i in 0..w.people.len() {
+                    if w.people[i].in_car {
+                        place_person_at(mut w, i, w.car.dest, w.car.dest_house)
+                        let p = w.people[i]
+                        spawn_burst(mut w, .Heart, p.x, p.y - 54.0, 3, p.outfit_col)
+                    }
+                }
+                w.hearts += 2
+                w.heart_pulse = 1.0
+                if interactive { g.play(sfx.chime) }
+            }
+        }
+        .Parked => {
+            w.car.x = car_park_x_for(w.scene)
+        }
+    }
+
+    // Step patient School Bus (never auto-summons, never auto-leaves on a timer!)
+    w.bus.flash += dt * 6.0
+    match w.bus.state {
+        .Arriving => {
+            w.bus.x -= 250.0 * dt
+            w.bus.wheel_rot -= dt * 8.5
+            if w.bus.x <= 924.0 {
+                w.bus.x = 924.0
+                w.bus.state = .Waiting
+                if !w.bus.honked {
+                    w.bus.honked = true
+                    if interactive { g.play(sfx.honk) }
+                }
+            }
+        }
+        .Waiting => {
+            // Waits patiently at the curb until the player clicks the bus (or GO > badge)!
+        }
+        .Leaving => {
+            w.bus.x -= 280.0 * dt
+            w.bus.wheel_rot -= dt * 9.5
+            if w.bus.x < -240.0 {
+                let riders = count_bus_riders(w)
+                if riders > 0 {
+                    let dest = w.bus.dest
+                    let dest_house = w.bus.dest_house
+                    // Remember which house this shuttle serves so the ride back from School returns there.
+                    let shuttle_house = if is_school_scene(dest) { w.bus.at_house } else { dest_house }
+                    follow_camera_to(mut w, dest, dest_house)
+                    for i in 0..w.people.len() {
+                        if w.people[i].in_bus {
+                            place_person_at(mut w, i, dest, dest_house)
+                            let p = w.people[i]
+                            p.want = .None
+                            p.want_timer = 38.0 + (i % 4).to_f32() * 6.0
+                            w.people[i] = p
+                            spawn_burst(mut w, .Star, p.x, p.y - 54.0, 4, 3)
+                        }
+                    }
+                    if is_school_scene(dest) {
+                        w.stars += 1
+                        w.star_pulse = 1.0
+                    } else {
+                        w.hearts += 1
+                        w.heart_pulse = 1.0
+                    }
+                    if interactive { g.play(sfx.chime) }
+                    w.bus = Bus { state: .Away, x: 1460.0, honked: false, flash: 0.0, wheel_rot: 0.0, dest: .School, dest_house: shuttle_house, at_scene: dest, at_house: shuttle_house }
+                } else {
+                    w.bus = Bus { state: .Away, x: 1460.0, honked: false, flash: 0.0, wheel_rot: 0.0, dest: .School, dest_house: w.bus.at_house, at_scene: w.bus.at_scene, at_house: w.bus.at_house }
+                }
+            }
+        }
+        .Returning => {
+            w.bus.state = .Away
+            w.bus.x = 1460.0
+        }
+        .Away => {}
+    }
+
+    // Step family members & visiting neighbors
+    for i in 0..w.people.len() {
+        let p = w.people[i]
+        if p.in_bus || p.in_car || p.held {
+            w.people[i] = p
+            continue
+        }
+
+        p.blink_timer -= dt
+        if p.blink_timer <= 0.0 { p.blink_timer = 2.6 + (i % 4).to_f32() * 0.9 }
+        if p.happy_timer > 0.0 { p.happy_timer = std.f32.max(0.0, p.happy_timer - dt) }
+        if p.social_cd > 0.0   { p.social_cd   = std.f32.max(0.0, p.social_cd - dt) }
+
+        let in_active_scene = is_in_view(p, w.scene, w.active_house)
+
+        if in_active_scene {
+            let sleeping = is_bed_spot(p.spot) || (w.night && match p.spot { .Sofa => true, _ => false })
+            let bathing = match p.spot { .Bath => true, _ => false }
+            let playing_piano = match p.spot { .Piano => true, _ => false }
+            let on_slide = match p.spot { .Slide | .TreeSwing => true, _ => false }
+            let crunching_bone = p.is_pet && match p.spot { .DogBowl => true, _ => false }
+
+            if sleeping || bathing || playing_piano || on_slide || crunching_bone {
+                p.bubble_timer -= dt
+                if p.bubble_timer <= 0.0 {
+                    if sleeping {
+                        p.bubble_timer = 1.35
+                        let zy = match p.spot { .BunkTop => 266.0, _ => p.y - 52.0 }
+                        w.particles.push(Particle {
+                            kind: .Zzz, x: p.x + 10.0, y: zy, vx: 8.0, vy: -18.0,
+                            life: 1.5, max_life: 1.5, size: 15.0, col_idx: 2,
+                        })
+                    } else if bathing {
+                        p.bubble_timer = 0.52
+                        w.particles.push(Particle {
+                            kind: .Bubble, x: p.x + std.f32.sin(w.time * 4.0) * 26.0, y: p.y - 50.0,
+                            vx: 0.0, vy: -26.0, life: 1.4, max_life: 1.4, size: 7.5, col_idx: 4,
+                        })
+                    } else if playing_piano {
+                        p.bubble_timer = 0.65
+                        w.particles.push(Particle {
+                            kind: .Note, x: p.x + std.f32.sin(w.time * 3.0) * 18.0, y: p.y - 68.0,
+                            vx: 10.0, vy: -28.0, life: 1.5, max_life: 1.5, size: 11.0, col_idx: (w.frame / 20) % 6,
+                        })
+                    } else if on_slide {
+                        p.bubble_timer = 0.72
+                        w.particles.push(Particle {
+                            kind: .Star, x: p.x + std.f32.sin(w.time * 4.0) * 16.0, y: p.y - 54.0,
+                            vx: 12.0, vy: -22.0, life: 1.1, max_life: 1.1, size: 8.0, col_idx: 3,
+                        })
+                    } else if crunching_bone {
+                        p.bubble_timer = 1.6
+                        w.particles.push(Particle {
+                            kind: .Heart, x: p.x + 6.0, y: p.y - 34.0,
+                            vx: 6.0, vy: -22.0, life: 1.1, max_life: 1.1, size: 8.0, col_idx: 0,
+                        })
+                    }
+                }
+            }
+        }
+
+        // Chill Needs:
+        // 1) Auto-satisfy if character is already at a station that fills their active need!
+        let has_want = match p.want { .None => false, _ => true }
+        if has_want && interactive && in_active_scene && person_satisfies_want(p, p.want) {
+            p.auto_fill_timer += dt
+            if p.auto_fill_timer >= 0.75 {
+                w.people[i] = p
+                satisfy_person_want(mut w, i, mut g, sfx, true)
+                continue
+            }
+        } else {
+            p.auto_fill_timer = 0.0
+        }
+
+        // 2) Relaxed need timer (only for permanent family members in active non-Street scenes; cap at 2 active bubbles!)
+        if !has_want && interactive && in_active_scene {
+            p.want_timer -= dt
+            if p.want_timer <= 0.0 {
+                if count_active_wants(w) < 2 {
+                    p.want = next_want_for(p, i, w.night, w.frame)
+                }
+                p.want_timer = 38.0 + (i % 4).to_f32() * 7.0
+            }
+        }
+
+        w.people[i] = p
+    }
+
+    // Gentle Proximity Social Moments between nearby characters on the same floor!
+    if interactive && !is_street_scene(w.scene) {
+        w.social_timer -= dt
+        if w.social_timer <= 0.0 {
+            w.social_timer = 7.5 + (w.frame % 5).to_f32()
+            let found = false
+            for i in 0..w.people.len() {
+                if found { break }
+                let p = w.people[i]
+                if p.held || !is_in_view(p, w.scene, w.active_house) || p.social_cd > 0.0 { continue }
+                if is_bed_spot(p.spot) { continue }
+                for j in (i + 1)..w.people.len() {
+                    let q = w.people[j]
+                    if q.held || !is_in_view(q, w.scene, w.active_house) || q.social_cd > 0.0 { continue }
+                    if is_bed_spot(q.spot) { continue }
+                    if p.floor == q.floor && std.f32.abs(p.x - q.x) <= 105.0 && std.f32.abs(p.y - q.y) <= 44.0 {
+                        p.facing = if q.x >= p.x { 1.0 } else { -1.0 }
+                        q.facing = -p.facing
+                        p.happy_timer = 1.6
+                        q.happy_timer = 1.6
+                        p.social_cd = 14.0
+                        q.social_cd = 14.0
+                        w.people[i] = p
+                        w.people[j] = q
+
+                        let mx = (p.x + q.x) * 0.5
+                        let my = std.f32.min(p.y, q.y) - 66.0
+                        if p.is_pet || q.is_pet {
+                            spawn_burst(mut w, .Paw, mx, my + 8.0, 2, 0)
+                            spawn_burst(mut w, .Heart, mx, my - 4.0, 2, 0)
+                        } else {
+                            let kind: ParticleKind = match (w.frame / 60) % 3 {
+                                0 => .Heart
+                                1 => .Note
+                                _ => .Star
+                            }
+                            spawn_burst(mut w, kind, mx, my, 3, p.outfit_col)
+                        }
+                        w.hearts += 1
+                        w.heart_pulse = 0.85
+                        found = true
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    // Step particles
+    let kept: Vec<Particle> = Vec.with_capacity(w.particles.len())
+    for pt in w.particles {
+        let q = pt
+        q.life -= dt
+        if q.life > 0.0 {
+            q.x += q.vx * dt
+            q.y += q.vy * dt
+            match q.kind {
+                .Bubble => { q.vx = std.f32.sin(w.time * 4.0 + q.y * 0.05) * 14.0 }
+                .Note   => { q.vx = std.f32.sin(w.time * 5.0 + q.y * 0.08) * 16.0 }
+                .Smoke  => { q.size += dt * 5.0 }
+                _ => { q.vy *= 0.97 }
+            }
+            kept.push(q)
+        }
+    }
+    w.particles = move kept
+}

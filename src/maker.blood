@@ -1,0 +1,817 @@
+/// Character Maker Overlay: clean pastel card, live 2.2x preview, 3-way Girl/Boy/Pet toggle,
+/// Puppy & Kitty support, clickable editable Name Pill + shuffle dice, and up to 9 family members!
+namespace family_maker
+
+const CARD_X: f32 = 160.0
+const CARD_Y: f32 = 88.0
+const CARD_W: f32 = 960.0
+const CARD_H: f32 = 544.0
+
+fn in_rect(mx: f32, my: f32, x: f32, y: f32, w: f32, h: f32) -> bool {
+    mx >= x && mx <= x + w && my >= y && my <= y + h
+}
+
+fn finish_name_edit(mut w: World, mut g: b2d.Game) needs { b2d.Host } {
+    if !w.editing_name { return }
+    w.editing_name = false
+    g.type_text(false)
+    let gi = maker_global_idx(w)
+    if gi >= 0 {
+        let idx = gi.to_u64()
+        let p = w.people[idx]
+        if p.name_len == 0 {
+            let fresh = pick_fresh_name(w, p.is_pet, p.is_boy, w.frame + w.maker_idx * 3, idx.to_i32())
+            set_person_name(mut p, fresh)
+            w.people[idx] = p
+        }
+        sync_active_house(mut w)
+    }
+}
+
+pub fn handle_maker_input(mut w: World, mut g: b2d.Game, sfx: Sfx) needs { b2d.Host } {
+    if !w.maker_open {
+        if w.editing_name {
+            w.editing_name = false
+            g.type_text(false)
+        }
+        return
+    }
+
+    let perm_count = count_in_house(w, w.active_house % 4).to_u64()
+    let gi = maker_global_idx(w)
+    let idx = if gi < 0 { w.people.len() } else { gi.to_u64() }
+
+    // Handle live keyboard text input when editing the character's name!
+    if w.editing_name && gi >= 0 {
+        if g.pressed(.Enter) || g.pressed(.Escape) {
+            finish_name_edit(mut w, mut g)
+            g.play(sfx.pop)
+            return
+        }
+        let changed = false
+        let p = w.people[idx]
+        if g.pressed(.Backspace) && p.name_len > 0 {
+            p.name_len -= 1
+            p.name_bytes[p.name_len.to_u64()] = 0
+            changed = true
+        }
+        let typed = g.typed()
+        if typed.len() > 0 {
+            for k in 0..typed.len() {
+                if p.name_len >= MAX_NAME_LEN { break }
+                let b = typed.byte(k)
+                if b >= 32 && b <= 126 && b != 61 && b != 44 {
+                    p.name_bytes[p.name_len.to_u64()] = b
+                    p.name_len += 1
+                    changed = true
+                }
+            }
+        }
+        if changed {
+            w.people[idx] = p
+            sync_active_house(mut w)
+        }
+    } else if g.pressed(.Escape) || g.pressed(.M) {
+        w.maker_open = false
+        g.play(sfx.pop)
+        return
+    }
+
+    if !g.mouse_pressed(.Left) { return }
+    let m = g.mouse()
+    let mx = m.x
+    let my = m.y
+
+    // Close maker if clicking outside card or on X button
+    if !in_rect(mx, my, CARD_X, CARD_Y, CARD_W, CARD_H) || in_rect(mx, my, CARD_X + CARD_W - 56.0, CARD_Y + 14.0, 40.0, 40.0) {
+        finish_name_edit(mut w, mut g)
+        w.maker_open = false
+        g.play(sfx.pop)
+        return
+    }
+
+    let sx = CARD_X + 32.0
+    let sy = CARD_Y + 102.0
+    let sh: f32 = 412.0
+
+    // Clickable Name Pill (bottom-center of preview card)
+    let name_x = sx + 64.0
+    let name_y = sy + sh - 54.0
+    let name_w: f32 = 186.0
+    let name_h: f32 = 40.0
+    if in_rect(mx, my, name_x, name_y, name_w, name_h) {
+        if !w.editing_name {
+            w.editing_name = true
+            g.type_text(true)
+            g.play(sfx.pop)
+        }
+        return
+    }
+
+    // Any click outside the name pill finishes typing cleanly
+    if w.editing_name {
+        finish_name_edit(mut w, mut g)
+    }
+
+    // Top family member selector tabs (permanent household members only, up to MAX_FAMILY = 9)
+    let tab_x0 = CARD_X + 26.0
+    let tab_y = CARD_Y + 20.0
+    let tab_step: f32 = 54.0
+    for i in 0..perm_count {
+        let tx = tab_x0 + i.to_f32() * tab_step
+        if std.f32.hypot(mx - (tx + 22.0), my - (tab_y + 22.0)) <= 24.0 {
+            w.maker_idx = i.to_u32()
+            g.play(sfx.pop)
+            return
+        }
+    }
+    if perm_count < MAX_FAMILY {
+        let plus_x = tab_x0 + perm_count.to_f32() * tab_step
+        if std.f32.hypot(mx - (plus_x + 22.0), my - (tab_y + 22.0)) <= 24.0 {
+            let n = perm_count.to_u32()
+            let new_is_boy = (n % 2) == 1
+            let dest_sc: Scene = if is_street_scene(w.scene) { .Home } else { w.scene }
+            let sp = find_free_spot(w, dest_sc, w.active_house, .None, false)
+            let (spx, spy, fl) = spot_pos(sp)
+            let fresh = pick_fresh_name(w, false, new_is_boy, n + w.frame / 7, -1)
+            let np = make_named_person(
+                fresh, false, new_is_boy, 0, .LittleKid, hair_from_index(n), n % 6, n % 5, (n + 2) % 6,
+                if new_is_boy { .Backpack } else { .Bow },
+                sp, spx, spy, fl, .None
+            )
+            np.loc = dest_sc
+            np.home_house = w.active_house % 4
+            np.loc_house = w.active_house % 4
+            np.want_timer = 38.0 + n.to_f32() * 5.0
+            w.people.push(np)
+            w.maker_idx = n
+            sync_active_house(mut w)
+            g.play(sfx.chime)
+            return
+        }
+    }
+
+    if gi < 0 { return }
+
+    // Shuffle / Dice button right beside Name Pill
+    let dice_x = sx + 258.0
+    let dice_y = sy + sh - 54.0
+    if in_rect(mx, my, dice_x, dice_y, 44.0, 40.0) {
+        let p = w.people[idx]
+        let cur = person_name(p)
+        let seed = (w.frame + idx.to_u32() * 5 + 3) % 16
+        let fresh = pick_fresh_name(w, p.is_pet, p.is_boy, seed, idx.to_i32())
+        if fresh == cur {
+            fresh = pick_fresh_name(w, p.is_pet, p.is_boy, seed + 1, idx.to_i32())
+        }
+        set_person_name(mut p, fresh)
+        w.people[idx] = p
+        sync_active_house(mut w)
+        g.play(sfx.pop)
+        return
+    }
+
+    // Coral Remove/Trash button (bottom-left of preview stage, enabled when > 1 permanent member)
+    if perm_count > 1 {
+        let rm_x = sx + 14.0
+        let rm_y = sy + sh - 54.0
+        if in_rect(mx, my, rm_x, rm_y, 40.0, 40.0) {
+            let kept: Vec<Person> = Vec.with_capacity(w.people.len())
+            for k in 0..w.people.len() {
+                if k != idx { kept.push(w.people[k]) }
+            }
+            w.people = move kept
+            w.held_idx = -1
+            w.drag_moved = false
+            w.hover_spot = .None
+            let new_perm = count_in_house(w, w.active_house % 4).to_u64()
+            if new_perm > 0 && w.maker_idx.to_u64() >= new_perm {
+                w.maker_idx = (new_perm - 1).to_u32()
+            }
+            sync_active_house(mut w)
+            g.play(sfx.pop)
+            return
+        }
+    }
+
+    let p = w.people[idx]
+
+    // 3-Way Toggle Pills at top of preview stage: Girl | Boy | Pet
+    let py = sy + 12.0
+    if in_rect(mx, my, sx + 14.0, py, 92.0, 42.0) {
+        if p.is_pet || p.is_boy {
+            p.is_pet = false
+            p.is_boy = false
+            let fresh = pick_fresh_name(w, false, false, w.frame / 5 + idx.to_u32(), idx.to_i32())
+            set_person_name(mut p, fresh)
+            w.people[idx] = p
+            sync_active_house(mut w)
+            g.play(sfx.swap)
+        }
+        return
+    }
+    if in_rect(mx, my, sx + 112.0, py, 92.0, 42.0) {
+        if p.is_pet || !p.is_boy {
+            p.is_pet = false
+            p.is_boy = true
+            let is_bow = match p.accessory { .Bow => true, _ => false }
+            if is_bow { p.accessory = .None }
+            let fresh = pick_fresh_name(w, false, true, w.frame / 5 + idx.to_u32(), idx.to_i32())
+            set_person_name(mut p, fresh)
+            w.people[idx] = p
+            sync_active_house(mut w)
+            g.play(sfx.swap)
+        }
+        return
+    }
+    if in_rect(mx, my, sx + 210.0, py, 92.0, 42.0) {
+        if !p.is_pet {
+            p.is_pet = true
+            p.is_boy = false
+            p.want = .None
+            let is_bp = match p.accessory { .Backpack => true, _ => false }
+            if is_bp { p.accessory = .None }
+            let fresh = pick_fresh_name(w, true, false, w.frame / 5 + idx.to_u32(), idx.to_i32())
+            set_person_name(mut p, fresh)
+            w.people[idx] = p
+            sync_active_house(mut w)
+            g.play(sfx.swap)
+        }
+        return
+    }
+
+    let rx = CARD_X + 382.0
+    let r_gap: f32 = 72.0
+    let y0 = CARD_Y + 104.0
+
+    if p.is_pet {
+        if in_rect(mx, my, rx, y0, 166.0, 56.0) {
+            p.pet_kind = 0
+            w.people[idx] = p
+            sync_active_house(mut w)
+            g.play(sfx.pop)
+            return
+        }
+        if in_rect(mx, my, rx + 184.0, y0, 166.0, 56.0) {
+            p.pet_kind = 1
+            w.people[idx] = p
+            sync_active_house(mut w)
+            g.play(sfx.pop)
+            return
+        }
+
+        let py1 = y0 + r_gap * 1.15
+        for i in 0..6u32 {
+            let cx = rx + 26.0 + i.to_f32() * 64.0
+            if std.f32.hypot(mx - cx, my - (py1 + 28.0)) <= 24.0 {
+                p.hair_col = i
+                w.people[idx] = p
+                sync_active_house(mut w)
+                g.play(sfx.pop)
+                return
+            }
+        }
+
+        let py2 = y0 + r_gap * 2.30
+        for i in 0..6u32 {
+            let cx = rx + 26.0 + i.to_f32() * 64.0
+            if std.f32.hypot(mx - cx, my - (py2 + 28.0)) <= 24.0 {
+                p.outfit_col = i
+                w.people[idx] = p
+                sync_active_house(mut w)
+                g.play(sfx.pop)
+                return
+            }
+        }
+
+        let py3 = y0 + r_gap * 3.45
+        let pet_accs: [u32; 4] = [0, 1, 3, 4]
+        for k in 0..4u64 {
+            let bx = rx + k.to_f32() * 84.0
+            if in_rect(mx, my, bx, py3, 68.0, 52.0) {
+                p.accessory = acc_from_index(pet_accs[k])
+                w.people[idx] = p
+                sync_active_house(mut w)
+                g.play(sfx.chime)
+                return
+            }
+        }
+        return
+    }
+
+    for i in 0..4u32 {
+        let bx = rx + i.to_f32() * 88.0
+        if in_rect(mx, my, bx, y0, 74.0, 56.0) {
+            p.age = age_from_index(i)
+            w.people[idx] = p
+            sync_active_house(mut w)
+            g.play(sfx.pop)
+            return
+        }
+    }
+
+    let y1 = y0 + r_gap
+    for i in 0..4u32 {
+        let bx = rx + i.to_f32() * 88.0
+        if in_rect(mx, my, bx, y1, 74.0, 56.0) {
+            p.hair_style = hair_from_index(i)
+            w.people[idx] = p
+            sync_active_house(mut w)
+            g.play(sfx.pop)
+            return
+        }
+    }
+
+    let y2 = y0 + r_gap * 2.0
+    for i in 0..6u32 {
+        let cx = rx + 26.0 + i.to_f32() * 64.0
+        if std.f32.hypot(mx - cx, my - (y2 + 28.0)) <= 24.0 {
+            p.hair_col = i
+            w.people[idx] = p
+            sync_active_house(mut w)
+            g.play(sfx.pop)
+            return
+        }
+    }
+
+    let y3 = y0 + r_gap * 3.0
+    for i in 0..5u32 {
+        let cx = rx + 26.0 + i.to_f32() * 64.0
+        if std.f32.hypot(mx - cx, my - (y3 + 28.0)) <= 24.0 {
+            p.skin_col = i
+            w.people[idx] = p
+            sync_active_house(mut w)
+            g.play(sfx.pop)
+            return
+        }
+    }
+
+    let y4 = y0 + r_gap * 4.0
+    for i in 0..6u32 {
+        let cx = rx + 26.0 + i.to_f32() * 64.0
+        if std.f32.hypot(mx - cx, my - (y4 + 28.0)) <= 24.0 {
+            p.outfit_col = i
+            w.people[idx] = p
+            sync_active_house(mut w)
+            g.play(sfx.pop)
+            return
+        }
+    }
+
+    let y5 = y0 + r_gap * 5.0
+    for i in 0..5u32 {
+        let bx = rx + i.to_f32() * 78.0
+        if in_rect(mx, my, bx, y5, 64.0, 52.0) {
+            let chosen = acc_from_index(i)
+            if p.is_boy && i == 1 {
+                p.accessory = .None
+            } else {
+                p.accessory = chosen
+            }
+            w.people[idx] = p
+            sync_active_house(mut w)
+            g.play(sfx.chime)
+            return
+        }
+    }
+}
+
+fn draw_acc_icon(mut g: b2d.Game, i: u32, ix: f32, iy: f32, sel: bool) needs { b2d.Host } {
+    match i {
+        0 => {
+            g.color(if sel { b2d.hex(0xFFFFFF) } else { b2d.hex(0x9D8E9B) })
+            g.line_width(3.0)
+            g.circle_line(ix, iy, 10.0)
+            g.line(ix - 7.0, iy + 7.0, ix + 7.0, iy - 7.0)
+        }
+        1 => {
+            g.color(if sel { b2d.hex(0xFFFFFF) } else { b2d.hex(0xF28482) })
+            g.circle(ix - 8.0, iy, 8.0)
+            g.circle(ix + 8.0, iy, 8.0)
+            g.color(if sel { b2d.hex(0xF7B2C4) } else { b2d.hex(0xFFD6CC) })
+            g.circle(ix, iy, 4.5)
+        }
+        2 => {
+            g.color(b2d.hex(0xFFD166))
+            g.round_rect(ix - 11.0, iy - 13.0, 22.0, 26.0, 7.0)
+            g.color(b2d.hex(0xF28482))
+            g.round_rect(ix - 8.0, iy, 16.0, 10.0, 4.0)
+        }
+        3 => {
+            g.color(if sel { b2d.hex(0xFFFFFF) } else { b2d.hex(0x52455E) })
+            g.line_width(2.5)
+            g.circle_line(ix - 10.0, iy, 7.5)
+            g.circle_line(ix + 10.0, iy, 7.5)
+            g.line(ix - 2.5, iy, ix + 2.5, iy)
+        }
+        _ => {
+            g.color(b2d.hex(0xFFD166))
+            g.triangle(ix - 13.0, iy + 8.0, ix - 9.0, iy - 10.0, ix - 2.0, iy + 8.0)
+            g.triangle(ix - 5.0, iy + 8.0, ix, iy - 13.0, ix + 5.0, iy + 8.0)
+            g.triangle(ix + 2.0, iy + 8.0, ix + 9.0, iy - 10.0, ix + 13.0, iy + 8.0)
+            g.round_rect(ix - 13.0, iy + 3.0, 26.0, 7.0, 3.0)
+        }
+    }
+}
+
+pub fn draw_maker_overlay(mut g: b2d.Game, w: World) needs { b2d.Host } {
+    if !w.maker_open { return }
+    let pal = get_palette(w.palette_idx)
+
+    g.color(b2d.hex(0x281F3D).with_alpha(0.52))
+    g.rect(0.0, 0.0, W, H)
+
+    g.color(b2d.hex(0x3A2B4F).with_alpha(0.18))
+    g.round_rect(CARD_X + 6.0, CARD_Y + 8.0, CARD_W, CARD_H, 28.0)
+    g.color(b2d.hex(0xFFFBF5))
+    g.round_rect(CARD_X, CARD_Y, CARD_W, CARD_H, 28.0)
+    g.line_width(4.0)
+    g.color(pal.accent)
+    g.rect_line(CARD_X, CARD_Y, CARD_W, CARD_H, 28.0)
+
+    g.color(lerp_color(pal.siding, b2d.hex(0xFFFFFF), 0.55))
+    g.round_rect(CARD_X + 12.0, CARD_Y + 10.0, CARD_W - 24.0, 68.0, 20.0)
+
+    let perm_count = count_in_house(w, w.active_house % 4).to_u64()
+    let tab_x0 = CARD_X + 26.0
+    let tab_y = CARD_Y + 20.0
+    let tab_step: f32 = 54.0
+    for i in 0..perm_count {
+        let tx = tab_x0 + i.to_f32() * tab_step
+        let selected = i.to_u32() == w.maker_idx
+        g.color(if selected { pal.accent } else { b2d.hex(0xFFFFFF) })
+        g.circle(tx + 22.0, tab_y + 22.0, 22.0)
+        g.color(if selected { b2d.hex(0xFFF8F0) } else { b2d.hex(0xF6EFE8) })
+        g.circle(tx + 22.0, tab_y + 22.0, 18.5)
+        let gi_tab = nth_in_house(w, w.active_house % 4, i.to_u32())
+        if gi_tab >= 0 {
+            draw_person_head_mini(mut g, w.people[gi_tab.to_u64()], tx + 22.0, tab_y + 23.0, 1.0)
+        }
+    }
+
+    if perm_count < MAX_FAMILY {
+        let px = tab_x0 + perm_count.to_f32() * tab_step
+        g.color(b2d.hex(0x8CD7B9))
+        g.circle(px + 22.0, tab_y + 22.0, 20.0)
+        g.color(b2d.hex(0xFFFFFF))
+        g.round_rect(px + 13.0, tab_y + 19.8, 18.0, 4.4, 2.2)
+        g.round_rect(px + 19.8, tab_y + 13.0, 4.4, 18.0, 2.2)
+    }
+
+    let cx = CARD_X + CARD_W - 36.0
+    let cy = CARD_Y + 34.0
+    g.color(b2d.hex(0xF28482))
+    g.circle(cx, cy, 19.0)
+    g.color(b2d.hex(0xFFFFFF))
+    g.line_width(3.5)
+    g.line(cx - 7.0, cy - 7.0, cx + 7.0, cy + 7.0)
+    g.line(cx + 7.0, cy - 7.0, cx - 7.0, cy + 7.0)
+
+    let gi = maker_global_idx(w)
+    if gi < 0 { return }
+    let idx = gi.to_u64()
+    let p = w.people[idx]
+
+    let sx = CARD_X + 32.0
+    let sy = CARD_Y + 102.0
+    let sw: f32 = 316.0
+    let sh: f32 = 412.0
+    g.color(lerp_color(pal.bed_wall, b2d.hex(0xFFFFFF), 0.35))
+    g.round_rect(sx, sy, sw, sh, 24.0)
+    g.color(pal.quilt_b.with_alpha(0.35))
+    g.ellipse(sx + sw * 0.5, sy + sh - 86.0, 92.0, 18.0)
+
+    // 3-Way Toggle Pills: Girl | Boy | Pet
+    let py = sy + 12.0
+    let g_sel = !p.is_pet && !p.is_boy
+    let b_sel = !p.is_pet && p.is_boy
+    let t_sel = p.is_pet
+
+    // Girl pill
+    let gx = sx + 14.0
+    g.color(if g_sel { b2d.hex(0xF48FB1) } else { b2d.hex(0xFFFFFF).with_alpha(0.92) })
+    g.round_rect(gx, py, 92.0, 42.0, 14.0)
+    if g_sel {
+        g.line_width(2.8)
+        g.color(b2d.hex(0xD8688D))
+        g.rect_line(gx, py, 92.0, 42.0, 14.0)
+    }
+    let gic = if g_sel { b2d.hex(0xFFFFFF) } else { b2d.hex(0xE87A9E) }
+    g.color(gic)
+    g.circle(gx + 20.0, py + 14.0, 4.5)
+    g.triangle(gx + 13.0, py + 20.0, gx + 27.0, py + 20.0, gx + 31.0, py + 32.0)
+    g.triangle(gx + 13.0, py + 20.0, gx + 9.0, py + 32.0, gx + 31.0, py + 32.0)
+    g.font_size(19.0)
+    g.color(if g_sel { b2d.hex(0xFFFFFF) } else { b2d.hex(0x6D566A) })
+    g.text("Girl", gx + 38.0, py + 11.0)
+
+    // Boy pill
+    let bx = sx + 112.0
+    g.color(if b_sel { b2d.hex(0x6EB5F0) } else { b2d.hex(0xFFFFFF).with_alpha(0.92) })
+    g.round_rect(bx, py, 92.0, 42.0, 14.0)
+    if b_sel {
+        g.line_width(2.8)
+        g.color(b2d.hex(0x4C8FCA))
+        g.rect_line(bx, py, 92.0, 42.0, 14.0)
+    }
+    let bic = if b_sel { b2d.hex(0xFFFFFF) } else { b2d.hex(0x5A9CD8) }
+    g.color(bic)
+    g.circle(bx + 20.0, py + 14.0, 4.5)
+    g.round_rect(bx + 13.0, py + 20.0, 14.0, 12.0, 3.5)
+    g.font_size(19.0)
+    g.color(if b_sel { b2d.hex(0xFFFFFF) } else { b2d.hex(0x58667A) })
+    g.text("Boy", bx + 38.0, py + 11.0)
+
+    // Pet pill
+    let tx = sx + 210.0
+    g.color(if t_sel { b2d.hex(0xF4A261) } else { b2d.hex(0xFFFFFF).with_alpha(0.92) })
+    g.round_rect(tx, py, 92.0, 42.0, 14.0)
+    if t_sel {
+        g.line_width(2.8)
+        g.color(b2d.hex(0xD47B3B))
+        g.rect_line(tx, py, 92.0, 42.0, 14.0)
+    }
+    let tic = if t_sel { b2d.hex(0xFFFFFF) } else { b2d.hex(0xE08B4A) }
+    draw_paw(mut g, tx + 21.0, py + 22.0, 10.5, tic)
+    g.font_size(19.0)
+    g.color(if t_sel { b2d.hex(0xFFFFFF) } else { b2d.hex(0x6D566A) })
+    g.text("Pet", tx + 40.0, py + 11.0)
+
+    draw_star(mut g, sx + 38.0, sy + 92.0, 10.5, b2d.hex(0xFFD85E))
+    draw_heart(mut g, sx + sw - 38.0, sy + 98.0, 9.5, b2d.hex(0xF59AAA))
+    draw_star(mut g, sx + sw - 54.0, sy + 144.0, 7.5, b2d.hex(0x9EDBFF))
+
+    // Live 2.2x Preview Character
+    let preview = p
+    preview.x = sx + sw * 0.5
+    preview.y = sy + sh - 92.0
+    preview.moving = false
+    preview.held = false
+    preview.facing = 1.0
+    preview.happy_timer = 1.0
+    draw_person(mut g, preview, if p.is_pet { 2.35 } else { 2.15 }, w.time, false, false, false)
+
+    // Bottom Row of Preview Stage: [Trash] [Editable Name Pill] [Shuffle Dice]
+    let bot_y = sy + sh - 54.0
+
+    if perm_count > 1 {
+        let rm_x = sx + 14.0
+        g.color(b2d.hex(0x3A2B4F).with_alpha(0.14))
+        g.round_rect(rm_x + 2.0, bot_y + 3.0, 40.0, 40.0, 13.0)
+        g.color(b2d.hex(0xF28482))
+        g.round_rect(rm_x, bot_y, 40.0, 40.0, 13.0)
+        g.line_width(2.2)
+        g.color(b2d.hex(0xFFFFFF).with_alpha(0.85))
+        g.rect_line(rm_x, bot_y, 40.0, 40.0, 13.0)
+        let rcx = rm_x + 20.0
+        let rcy = bot_y + 21.0
+        g.color(b2d.hex(0xFFFFFF))
+        g.round_rect(rcx - 4.0, rcy - 12.0, 8.0, 3.2, 1.5)
+        g.round_rect(rcx - 9.5, rcy - 8.8, 19.0, 3.2, 1.5)
+        g.round_rect(rcx - 7.8, rcy - 4.2, 15.6, 14.5, 2.8)
+        g.color(b2d.hex(0xF28482))
+        g.rect(rcx - 4.2, rcy - 1.5, 2.0, 9.0)
+        g.rect(rcx - 1.0, rcy - 1.5, 2.0, 9.0)
+        g.rect(rcx + 2.2, rcy - 1.5, 2.0, 9.0)
+    }
+
+    // Editable Name Pill
+    let name_x = sx + 64.0
+    let name_w: f32 = 186.0
+    g.color(b2d.hex(0x3A2B4F).with_alpha(0.10))
+    g.round_rect(name_x + 2.0, bot_y + 3.0, name_w, 40.0, 16.0)
+    g.color(if w.editing_name { b2d.hex(0xFFFDF7) } else { b2d.hex(0xFFFFFF).with_alpha(0.96) })
+    g.round_rect(name_x, bot_y, name_w, 40.0, 16.0)
+    g.line_width(if w.editing_name { 3.2 } else { 2.2 })
+    g.color(if w.editing_name { b2d.hex(0xF28482) } else { pal.accent.with_alpha(0.75) })
+    g.rect_line(name_x, bot_y, name_w, 40.0, 16.0)
+
+    let nm_str = if p.name_len > 0 { person_name(p) } else { "" }
+    let show_cursor = w.editing_name && std.f32.sin(w.time * 6.5) >= 0.0
+    let display_nm = if show_cursor { "${nm_str}|" } else { nm_str }
+    g.font_size(20.0)
+    g.color(b2d.hex(0x4E3D52))
+    g.text_in(display_nm, name_x + 8.0, bot_y + 9.0, name_w - 16.0, .Center)
+
+    // Shuffle / Dice button
+    let dice_x = sx + 258.0
+    g.color(b2d.hex(0x3A2B4F).with_alpha(0.12))
+    g.round_rect(dice_x + 2.0, bot_y + 3.0, 44.0, 40.0, 13.0)
+    g.color(b2d.hex(0x8CD7B9))
+    g.round_rect(dice_x, bot_y, 44.0, 40.0, 13.0)
+    g.line_width(2.2)
+    g.color(b2d.hex(0xFFFFFF).with_alpha(0.88))
+    g.rect_line(dice_x, bot_y, 44.0, 40.0, 13.0)
+    let dcx = dice_x + 22.0
+    let dcy = bot_y + 20.0
+    g.color(b2d.hex(0xFFFFFF))
+    g.round_rect(dcx - 10.5, dcy - 10.5, 21.0, 21.0, 4.5)
+    g.color(b2d.hex(0x489A7C))
+    g.circle(dcx - 5.2, dcy - 5.2, 2.0)
+    g.circle(dcx + 5.2, dcy - 5.2, 2.0)
+    g.circle(dcx, dcy, 2.0)
+    g.circle(dcx - 5.2, dcy + 5.2, 2.0)
+    g.circle(dcx + 5.2, dcy + 5.2, 2.0)
+
+    let rx = CARD_X + 382.0
+    let r_gap: f32 = 72.0
+    let y0 = CARD_Y + 104.0
+
+    if p.is_pet {
+        let pup_sel = p.pet_kind == 0
+        let kit_sel = p.pet_kind == 1
+
+        g.color(if pup_sel { pal.accent } else { b2d.hex(0xF4ECE4) })
+        g.round_rect(rx, y0, 166.0, 56.0, 16.0)
+        let pup_p = p
+        pup_p.pet_kind = 0
+        draw_person_head_mini(mut g, pup_p, rx + 34.0, y0 + 28.0, 1.1)
+        g.font_size(22.0)
+        g.color(if pup_sel { b2d.hex(0xFFFFFF) } else { b2d.hex(0x6D566A) })
+        g.text("Puppy", rx + 62.0, y0 + 16.0)
+
+        let kx = rx + 184.0
+        g.color(if kit_sel { pal.accent } else { b2d.hex(0xF4ECE4) })
+        g.round_rect(kx, y0, 166.0, 56.0, 16.0)
+        let kit_p = p
+        kit_p.pet_kind = 1
+        draw_person_head_mini(mut g, kit_p, kx + 34.0, y0 + 29.0, 1.1)
+        g.font_size(22.0)
+        g.color(if kit_sel { b2d.hex(0xFFFFFF) } else { b2d.hex(0x6D566A) })
+        g.text("Kitty", kx + 64.0, y0 + 16.0)
+
+        let py1 = y0 + r_gap * 1.15
+        for i in 0..6u32 {
+            let cx2 = rx + 26.0 + i.to_f32() * 64.0
+            let cy2 = py1 + 28.0
+            if p.hair_col == i {
+                g.color(pal.accent)
+                g.circle(cx2, cy2, 24.0)
+            }
+            g.color(b2d.hex(0xFFFFFF))
+            g.circle(cx2, cy2, 20.5)
+            let (c, _) = puppy_coat(i)
+            g.color(c)
+            g.circle(cx2, cy2, 17.5)
+        }
+
+        let py2 = y0 + r_gap * 2.30
+        for i in 0..6u32 {
+            let cx4 = rx + 26.0 + i.to_f32() * 64.0
+            let cy4 = py2 + 28.0
+            if p.outfit_col == i {
+                g.color(pal.accent)
+                g.circle(cx4, cy4, 24.0)
+            }
+            g.color(b2d.hex(0xFFFFFF))
+            g.circle(cx4, cy4, 20.5)
+            g.color(outfit_color(i))
+            g.circle(cx4, cy4, 17.5)
+        }
+
+        let py3 = y0 + r_gap * 3.45
+        let cur_a = acc_index(p.accessory)
+        let pet_accs: [u32; 4] = [0, 1, 3, 4]
+        for k in 0..4u64 {
+            let ai = pet_accs[k]
+            let bx2 = rx + k.to_f32() * 84.0
+            let sel = cur_a == ai
+            g.color(if sel { pal.accent } else { b2d.hex(0xF4ECE4) })
+            g.round_rect(bx2, py3, 68.0, 52.0, 14.0)
+            draw_acc_icon(mut g, ai, bx2 + 34.0, py3 + 26.0, sel)
+        }
+        return
+    }
+
+    let cur_age = age_index(p.age)
+    for i in 0..4u32 {
+        let bx2 = rx + i.to_f32() * 88.0
+        let sel = cur_age == i
+        g.color(if sel { pal.accent } else { b2d.hex(0xF4ECE4) })
+        g.round_rect(bx2, y0, 74.0, 56.0, 14.0)
+        let sc = age_scale(age_from_index(i))
+        let ic = if sel { b2d.hex(0xFFFFFF) } else { b2d.hex(0x7D6A7B) }
+        g.color(ic)
+        g.circle(bx2 + 37.0, y0 + 24.0 - sc * 7.0, 7.5 * sc)
+        g.round_rect(bx2 + 37.0 - 9.0 * sc, y0 + 26.0 - sc * 2.0, 18.0 * sc, 21.0 * sc, 5.0)
+    }
+
+    let y1 = y0 + r_gap
+    let cur_h = hair_index(p.hair_style)
+    for i in 0..4u32 {
+        let bx2 = rx + i.to_f32() * 88.0
+        let sel = cur_h == i
+        g.color(if sel { pal.accent } else { b2d.hex(0xF4ECE4) })
+        g.round_rect(bx2, y1, 74.0, 56.0, 14.0)
+        let hx = bx2 + 37.0
+        let hy = y1 + 31.0
+        let hc = hair_color(p.hair_col)
+        let oc = outfit_color(p.outfit_col)
+        g.color(hc)
+        if p.is_boy {
+            match i {
+                0 => { g.circle(hx, hy - 3.0, 13.0) }
+                1 => {
+                    g.circle(hx, hy - 3.0, 13.0)
+                    g.triangle(hx - 10.0, hy - 10.0, hx - 6.0, hy - 21.0, hx - 1.0, hy - 12.0)
+                    g.triangle(hx - 3.0, hy - 12.0, hx + 1.0, hy - 23.0, hx + 6.0, hy - 12.0)
+                    g.triangle(hx + 3.0, hy - 11.0, hx + 10.0, hy - 20.0, hx + 12.0, hy - 9.0)
+                }
+                2 => {
+                    g.circle(hx, hy - 3.0, 13.0)
+                    g.circle(hx - 9.0, hy - 11.0, 5.5)
+                    g.circle(hx, hy - 14.0, 6.0)
+                    g.circle(hx + 9.0, hy - 11.0, 5.5)
+                }
+                _ => { g.circle(hx, hy - 3.0, 13.0) }
+            }
+        } else {
+            match i {
+                0 => {
+                    g.circle(hx, hy - 3.0, 15.0)
+                    g.round_rect(hx - 14.0, hy - 2.0, 28.0, 13.0, 6.0)
+                }
+                1 => {
+                    g.circle(hx, hy - 3.0, 14.0)
+                    g.circle(hx - 16.0, hy + 1.0, 7.0)
+                    g.circle(hx + 16.0, hy + 1.0, 7.0)
+                }
+                2 => {
+                    g.circle(hx, hy - 4.0, 14.0)
+                    g.circle(hx - 13.0, hy - 3.0, 6.5)
+                    g.circle(hx + 13.0, hy - 3.0, 6.5)
+                    g.circle(hx - 13.0, hy + 6.0, 6.0)
+                    g.circle(hx + 13.0, hy + 6.0, 6.0)
+                }
+                _ => { g.circle(hx, hy - 4.0, 14.0) }
+            }
+        }
+        g.color(skin_color(p.skin_col))
+        g.circle(hx, hy, 11.2)
+        g.color(hc)
+        g.ellipse(hx, hy - 8.0, 10.5, 4.5)
+        if p.is_boy && i == 3 {
+            g.color(oc)
+            g.pie(hx, hy - 6.0, 12.8, 3.14159, 6.28318)
+            g.color(lerp_color(oc, b2d.hex(0x2F3B5C), 0.3))
+            g.round_rect(hx - 12.0, hy - 8.0, 27.0, 4.2, 2.0)
+        }
+    }
+
+    let y2 = y0 + r_gap * 2.0
+    for i in 0..6u32 {
+        let cx2 = rx + 26.0 + i.to_f32() * 64.0
+        let cy2 = y2 + 28.0
+        if p.hair_col == i {
+            g.color(pal.accent)
+            g.circle(cx2, cy2, 24.0)
+        }
+        g.color(b2d.hex(0xFFFFFF))
+        g.circle(cx2, cy2, 20.5)
+        g.color(hair_color(i))
+        g.circle(cx2, cy2, 17.5)
+    }
+
+    let y3 = y0 + r_gap * 3.0
+    for i in 0..5u32 {
+        let cx3 = rx + 26.0 + i.to_f32() * 64.0
+        let cy3 = y3 + 28.0
+        if p.skin_col == i {
+            g.color(pal.accent)
+            g.circle(cx3, cy3, 24.0)
+        }
+        g.color(b2d.hex(0xFFFFFF))
+        g.circle(cx3, cy3, 20.5)
+        g.color(skin_color(i))
+        g.circle(cx3, cy3, 17.5)
+    }
+
+    let y4 = y0 + r_gap * 4.0
+    for i in 0..6u32 {
+        let cx4 = rx + 26.0 + i.to_f32() * 64.0
+        let cy4 = y4 + 28.0
+        if p.outfit_col == i {
+            g.color(pal.accent)
+            g.circle(cx4, cy4, 24.0)
+        }
+        g.color(b2d.hex(0xFFFFFF))
+        g.circle(cx4, cy4, 20.5)
+        g.color(outfit_color(i))
+        g.circle(cx4, cy4, 17.5)
+    }
+
+    let y5 = y0 + r_gap * 5.0
+    let cur_a = acc_index(p.accessory)
+    for i in 0..5u32 {
+        let bx2 = rx + i.to_f32() * 78.0
+        if p.is_boy && i == 1 {
+            g.color(b2d.hex(0xF4ECE4).with_alpha(0.45))
+            g.round_rect(bx2, y5, 64.0, 52.0, 14.0)
+            continue
+        }
+        let sel = cur_a == i
+        g.color(if sel { pal.accent } else { b2d.hex(0xF4ECE4) })
+        g.round_rect(bx2, y5, 64.0, 52.0, 14.0)
+        draw_acc_icon(mut g, i, bx2 + 32.0, y5 + 26.0, sel)
+    }
+}

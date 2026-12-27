@@ -1,0 +1,498 @@
+/// Cozy 2-Story Cutaway Schoolhouse Rendering: Classroom, Art & Lunch, Library, Music & Science, Playground Slide & Swing!
+namespace family_maker
+
+pub fn draw_school_yard(mut g: b2d.Game, w: World, pal: HousePalette, glow: b2d.Image, bloom_pass: bool) needs { b2d.Host } {
+    let nt = w.night_t
+    let tint = b2d.hex(0x2B254A)
+    let yard_dim = nt * 0.45
+
+    if !bloom_pass {
+        // Grass base + sidewalk + road (same curb geometry as Home!)
+        g.color(lerp_color(b2d.hex(0x96D696), b2d.hex(0x263B48), nt))
+        g.rect(0.0, YARD_Y - 12.0, W, 24.0)
+
+        g.color(lerp_color(b2d.hex(0xF5ECDC), b2d.hex(0x454463), nt))
+        g.rect(0.0, YARD_Y, W, CURB_Y - YARD_Y)
+        g.color(lerp_color(b2d.hex(0xDFD2BE), b2d.hex(0x363652), nt))
+        g.rect(0.0, CURB_Y - 5.0, W, 5.0)
+        for i in 0..16u64 {
+            g.rect(i.to_f32() * 84.0, YARD_Y, 2.0, CURB_Y - YARD_Y - 5.0)
+        }
+
+        // Asphalt street + dashed lane line
+        g.color(lerp_color(b2d.hex(0x6C6E85), b2d.hex(0x1E2036), nt))
+        g.rect(0.0, CURB_Y, W, H - CURB_Y)
+        g.color(lerp_color(b2d.hex(0xF4E3B2), b2d.hex(0x686888), nt))
+        for i in 0..16u64 {
+            g.round_rect(22.0 + i.to_f32() * 82.0, ROAD_Y, 44.0, 6.0, 3.0)
+        }
+
+        // Pastel schoolyard fence along the playground back
+        let fence = lerp_color(b2d.hex(0xFFF9F0), b2d.hex(0x5B5A7A), nt)
+        g.color(fence)
+        g.rect(816.0, YARD_Y - 38.0, 444.0, 5.0)
+        g.rect(816.0, YARD_Y - 18.0, 444.0, 5.0)
+        for i in 0..23u64 {
+            let fx = 820.0 + i.to_f32() * 19.5
+            g.round_rect(fx, YARD_Y - 48.0, 8.0, 48.0, 3.0)
+        }
+
+        // Cute School Bus Stop sign at X=836
+        g.color(lerp_color(b2d.hex(0x8A8AA0), tint, nt * 0.4))
+        g.rect(834.0, YARD_Y - 76.0, 5.0, 76.0)
+        g.color(b2d.hex(0xFFD154))
+        g.round_rect(818.0, YARD_Y - 94.0, 36.0, 24.0, 6.0)
+        g.color(b2d.hex(0x4A3F55))
+        g.round_rect(825.0, YARD_Y - 88.0, 22.0, 12.0, 3.0)
+        g.color(b2d.hex(0xFFF6D6))
+        g.rect(828.0, YARD_Y - 85.0, 6.0, 5.0)
+        g.rect(837.0, YARD_Y - 85.0, 6.0, 5.0)
+
+        // === PLAYGROUND SLIDE (Back structure: ladder + platform + chute) ===
+        let slide_main = lerp_color(pal.accent, tint, yard_dim)
+        let slide_trim = lerp_color(b2d.hex(0xFFD166), tint, yard_dim)
+        let metal = lerp_color(b2d.hex(0x7DA8C4), tint, yard_dim)
+
+        // Ladder posts & rungs (X=858..886, Y=478..588)
+        g.color(metal)
+        g.round_rect(858.0, 466.0, 7.0, 122.0, 3.0)
+        g.round_rect(886.0, 466.0, 7.0, 122.0, 3.0)
+        for r in 0..5u32 {
+            let ry = 492.0 + r.to_f32() * 19.0
+            g.round_rect(860.0, ry, 30.0, 5.0, 2.0)
+        }
+        // Top platform + safety guardrail
+        g.color(slide_trim)
+        g.round_rect(856.0, 474.0, 48.0, 10.0, 4.0)
+        g.color(metal)
+        g.line_width(4.0)
+        g.line(861.0, 456.0, 898.0, 456.0)
+        g.line(898.0, 456.0, 898.0, 476.0)
+
+        // Sloped pastel slide chute (from 894,482 down to 994,578)
+        g.color(slide_main)
+        g.line_width(18.0)
+        g.line(896.0, 486.0, 992.0, 574.0)
+        g.color(lerp_color(b2d.hex(0xFFF6E8), tint, yard_dim))
+        g.line_width(9.0)
+        g.line(896.0, 484.0, 992.0, 572.0)
+        // Slide end lip & support post
+        g.color(slide_main)
+        g.round_rect(984.0, 570.0, 22.0, 10.0, 4.0)
+        g.color(metal)
+        g.round_rect(954.0, 540.0, 7.0, 48.0, 3.0)
+
+        // Hopscotch & playful pastel bouncy ball (X=1026)
+        g.color(lerp_color(b2d.hex(0xFFF6D6), tint, yard_dim).with_alpha(0.75))
+        g.round_rect(1008.0, 580.0, 14.0, 7.0, 2.0)
+        g.round_rect(1024.0, 580.0, 14.0, 7.0, 2.0)
+        g.round_rect(1040.0, 580.0, 14.0, 7.0, 2.0)
+        g.color(lerp_color(b2d.hex(0x84D2B8), tint, yard_dim))
+        g.circle(1038.0, 572.0, 11.0)
+        g.color(lerp_color(b2d.hex(0xFFD166), tint, yard_dim))
+        g.ellipse(1038.0, 572.0, 11.0, 4.0)
+
+        // === PLAYGROUND SWING SET (X=1064..1192, Y=462..588) ===
+        let swing_frame = lerp_color(pal.car_body, tint, yard_dim)
+        g.color(swing_frame)
+        g.line_width(7.0)
+        // Left & right A-frames
+        g.line(1082.0, 466.0, 1062.0, 588.0)
+        g.line(1082.0, 466.0, 1102.0, 588.0)
+        g.line(1174.0, 466.0, 1154.0, 588.0)
+        g.line(1174.0, 466.0, 1194.0, 588.0)
+        // Top crossbar
+        g.round_rect(1076.0, 460.0, 104.0, 10.0, 5.0)
+
+        // Hanging chains + swinging seat
+        let swing_ang = std.f32.sin(w.time * 2.4) * 14.0
+        let seat_x = 1128.0 + swing_ang
+        let seat_y = 548.0 - std.f32.abs(swing_ang) * 0.25
+        g.color(lerp_color(b2d.hex(0xB8C2D4), tint, yard_dim))
+        g.line_width(2.5)
+        g.line(1114.0, 470.0, seat_x - 14.0, seat_y)
+        g.line(1142.0, 470.0, seat_x + 14.0, seat_y)
+        g.color(slide_trim)
+        g.round_rect(seat_x - 18.0, seat_y - 3.0, 36.0, 8.0, 4.0)
+    } else if nt > 0.2 {
+        // Warm playground lamp glow at night
+        g.blend(.Add)
+        g.color(b2d.hex(0xFFE59E).with_alpha(0.32 * nt))
+        draw_light(mut g, glow, 836.0, 502.0, 68.0)
+        g.blend(.Alpha)
+    }
+}
+
+pub fn draw_school_back(mut g: b2d.Game, w: World, pal: HousePalette, glow: b2d.Image, bloom_pass: bool) needs { b2d.Host } {
+    let nt = w.night_t
+    let tint = b2d.hex(0x2B254A)
+    let room_dim = nt * 0.28
+
+    if !bloom_pass {
+        // Soft shadow behind schoolhouse
+        g.color(b2d.hex(0x2B2040).with_alpha(0.14))
+        g.round_rect(HOUSE_X + 10.0, 200.0, HOUSE_W, 388.0, 12.0)
+
+        // === CUTE SCHOOLHOUSE BELL TOWER CUPOLA (centered at X=434) ===
+        g.color(lerp_color(pal.siding_trim, tint, nt * 0.42))
+        g.round_rect(396.0, 46.0, 76.0, 48.0, 6.0)
+        // Cupola open arch & golden school bell
+        g.color(lerp_color(b2d.hex(0xB8E2FA), b2d.hex(0x302C5C), nt))
+        g.round_rect(410.0, 54.0, 48.0, 34.0, 12.0)
+        let bell_sway = std.f32.sin(w.time * 2.2) * 2.5
+        g.color(b2d.hex(0xFFD154))
+        g.circle(434.0 + bell_sway, 70.0, 10.5)
+        g.round_rect(422.0 + bell_sway, 70.0, 24.0, 10.0, 4.0)
+        g.color(b2d.hex(0xD99B2B))
+        g.circle(434.0 + bell_sway, 81.0, 3.5)
+        // Tiny pitched cupola roof + finial star
+        g.color(lerp_color(pal.roof, tint, nt * 0.45))
+        g.triangle(386.0, 50.0, 434.0, 18.0, 482.0, 50.0)
+        g.color(lerp_color(pal.roof_dark, tint, nt * 0.45))
+        g.round_rect(384.0, 46.0, 100.0, 7.0, 3.5)
+
+        // Main pitched pastel schoolhouse roof
+        g.color(lerp_color(pal.roof, tint, nt * 0.45))
+        g.triangle(32.0, 204.0, 434.0, 84.0, 836.0, 204.0)
+        g.color(lerp_color(pal.roof_dark, tint, nt * 0.45))
+        g.round_rect(30.0, 194.0, 808.0, 16.0, 8.0)
+
+        // Round Schoolhouse Clock in the gable (X=434, Y=152)
+        g.color(b2d.hex(0xFFFDF5))
+        g.circle(434.0, 152.0, 24.0)
+        g.color(lerp_color(pal.wood_dark, tint, nt * 0.35))
+        g.line_width(4.0)
+        g.circle_line(434.0, 152.0, 24.0)
+        // Clock ticks + hands
+        g.color(b2d.hex(0x52455E))
+        g.circle(434.0, 134.0, 2.0)
+        g.circle(434.0, 170.0, 2.0)
+        g.circle(416.0, 152.0, 2.0)
+        g.circle(452.0, 152.0, 2.0)
+        g.line_width(3.0)
+        g.line(434.0, 152.0, 434.0, 138.0) // minute hand
+        g.line(434.0, 152.0, 445.0, 152.0) // hour hand
+        g.color(b2d.hex(0xF28482))
+        g.circle(434.0, 152.0, 3.0)
+
+        // Exterior schoolhouse siding shell & foundation
+        g.color(lerp_color(pal.siding, tint, nt * 0.40))
+        g.round_rect(HOUSE_X, 202.0, HOUSE_W, 386.0, 8.0)
+        g.color(lerp_color(b2d.hex(0xE8DDD0), tint, nt * 0.48))
+        g.rect(HOUSE_X - 4.0, FLOOR1_Y, HOUSE_W + 8.0, YARD_Y - FLOOR1_Y)
+
+        // 4 School Room Wallpapers
+        // Upstairs Left: Cozy Library & Reading Nook
+        g.color(lerp_color(b2d.hex(0xF7F1FF), tint, room_dim))
+        g.rect(80.0, 210.0, 312.0, 170.0)
+        // Central Stairwell back wall
+        g.color(lerp_color(b2d.hex(0xFAF2E8), tint, room_dim))
+        g.rect(STAIR_X0, 210.0, STAIR_X1 - STAIR_X0, 362.0)
+        // Upstairs Right: Music & Science Corner
+        g.color(lerp_color(b2d.hex(0xE8F8F2), tint, room_dim))
+        g.rect(476.0, 210.0, 312.0, 170.0)
+        // Downstairs Left: Main Classroom
+        g.color(lerp_color(b2d.hex(0xFFF9EC), tint, room_dim))
+        g.rect(80.0, 392.0, 312.0, 180.0)
+        // Downstairs Right: Art & Lunch Room
+        g.color(lerp_color(b2d.hex(0xFEF2EC), tint, room_dim))
+        g.rect(476.0, 392.0, 312.0, 180.0)
+
+        // Wooden floors & ceiling beams
+        let wood = lerp_color(pal.wood, tint, room_dim)
+        let wood_d = lerp_color(pal.wood_dark, tint, room_dim)
+        g.color(wood)
+        g.rect(76.0, FLOOR2_Y, 316.0, 12.0)
+        g.rect(476.0, FLOOR2_Y, 316.0, 12.0)
+        g.rect(76.0, FLOOR1_Y - 6.0, 716.0, 8.0)
+
+        // Room divider pillars with open doorways
+        g.color(lerp_color(pal.siding_trim, tint, room_dim))
+        g.rect(STAIR_X0 - 4.0, 210.0, 8.0, 76.0)
+        g.rect(STAIR_X1 - 4.0, 210.0, 8.0, 76.0)
+        g.rect(STAIR_X0 - 4.0, 392.0, 8.0, 76.0)
+        g.rect(STAIR_X1 - 4.0, 392.0, 8.0, 76.0)
+
+        // Central Wooden Stairs
+        g.color(lerp_color(wood, tint, 0.14))
+        g.triangle(STAIR_X0 + 6.0, FLOOR1_Y - 6.0, STAIR_X1 - 4.0, FLOOR1_Y - 6.0, STAIR_X1 - 4.0, FLOOR2_Y + 2.0)
+        for s in 0..11u64 {
+            let k = s.to_f32() / 10.0
+            let sx = lerp(STAIR_X0 + 6.0, STAIR_X1 - 34.0, k)
+            let sy = lerp(FLOOR1_Y - 14.0, FLOOR2_Y + 2.0, k)
+            g.color(wood)
+            g.round_rect(sx, sy, 32.0, 9.0, 2.5)
+            g.color(wood_d)
+            g.rect(sx + 4.0, sy - 30.0, 3.0, 30.0)
+        }
+        g.color(wood_d)
+        g.line_width(5.0)
+        g.line(STAIR_X0 + 8.0, FLOOR1_Y - 44.0, STAIR_X1 - 6.0, FLOOR2_Y - 28.0)
+        g.circle(STAIR_X0 + 8.0, FLOOR1_Y - 45.0, 5.0)
+        g.circle(STAIR_X1 - 6.0, FLOOR2_Y - 29.0, 5.0)
+
+        // Playground doorway on right wall
+        g.color(lerp_color(b2d.hex(0xE8DDD0), tint, nt * 0.48))
+        g.round_rect(HOUSE_RIGHT, FLOOR1_Y + 4.0, 28.0, 12.0, 3.0)
+        g.color(lerp_color(pal.accent, tint, room_dim))
+        g.round_rect(HOUSE_RIGHT - 14.0, 488.0, 16.0, 84.0, 5.0)
+    } else if nt > 0.15 {
+        g.blend(.Add)
+        g.color(b2d.hex(0xFFE094).with_alpha(0.55 * nt))
+        draw_light(mut g, glow, 434.0, 152.0, 58.0)
+        g.blend(.Alpha)
+    }
+
+    // School Windows
+    draw_window(mut g, 200.0, 224.0, 68.0, 50.0, nt, bloom_pass) // Library
+    draw_window(mut g, 608.0, 224.0, 68.0, 50.0, nt, bloom_pass) // Music & Science
+    draw_window(mut g, 288.0, 414.0, 74.0, 54.0, nt, bloom_pass) // Classroom
+    draw_window(mut g, 606.0, 416.0, 102.0, 56.0, nt, bloom_pass) // Art & Lunch
+
+    // === SCHOOL FURNITURE (Back layer — behind characters) ===
+    if !bloom_pass {
+        let wood = lerp_color(pal.wood, tint, room_dim)
+        let wood_d = lerp_color(pal.wood_dark, tint, room_dim)
+
+        // --- UPSTAIRS LEFT: COZY LIBRARY & READING NOOK ---
+        // Left & Right Pastel Bookshelves (X=88..148 and X=314..382)
+        let shelf_xs: [f32; 2] = [88.0, 316.0]
+        let book_cols: [b2d.Color; 5] = [
+            b2d.hex(0xF28482), b2d.hex(0xFFD166), b2d.hex(0x84D2B8),
+            b2d.hex(0x89C4E1), b2d.hex(0xB89CE8),
+        ]
+        for bx in shelf_xs {
+            g.color(wood)
+            g.round_rect(bx, 266.0, 64.0, 114.0, 6.0)
+            g.color(lerp_color(b2d.hex(0xFFF6EC), tint, room_dim))
+            g.round_rect(bx + 5.0, 274.0, 54.0, 28.0, 3.0)
+            g.round_rect(bx + 5.0, 310.0, 54.0, 28.0, 3.0)
+            g.round_rect(bx + 5.0, 346.0, 54.0, 28.0, 3.0)
+            // Colorful book spines on all 3 shelves
+            for row in 0..3u32 {
+                let sy = 278.0 + row.to_f32() * 36.0
+                for b in 0..5u32 {
+                    let bh = 20.0 + ((b + row) % 3).to_f32() * 2.0
+                    g.color(lerp_color(book_cols[((b + row * 2) % 5).to_u64()], tint, room_dim))
+                    g.round_rect(bx + 8.0 + b.to_f32() * 9.8, sy + (24.0 - bh), 8.2, bh, 2.0)
+                }
+            }
+        }
+        // Cozy round library rug + 2 plump beanbag chairs (X=182, X=278)
+        g.color(lerp_color(pal.quilt_b, tint, room_dim).with_alpha(0.65))
+        g.ellipse(230.0, FLOOR2_Y - 2.0, 66.0, 8.0)
+        g.color(lerp_color(b2d.hex(0xF6A5A5), tint, room_dim))
+        g.ellipse(182.0, 366.0, 28.0, 17.0)
+        g.circle(182.0, 356.0, 16.0)
+        g.color(lerp_color(b2d.hex(0x9FD8CB), tint, room_dim))
+        g.ellipse(278.0, 366.0, 28.0, 17.0)
+        g.circle(278.0, 356.0, 16.0)
+
+        // --- UPSTAIRS RIGHT: MUSIC & SCIENCE CORNER ---
+        // Mini Upright Piano (X=516..610, Y=306..380)
+        g.color(wood_d)
+        g.round_rect(516.0, 306.0, 94.0, 74.0, 8.0)
+        g.color(wood)
+        g.round_rect(512.0, 302.0, 102.0, 10.0, 4.0)
+        // White & black piano keys
+        g.color(b2d.hex(0xFFFDF8))
+        g.round_rect(522.0, 342.0, 82.0, 12.0, 3.0)
+        g.color(b2d.hex(0x3D3244))
+        for k in 0..7u32 {
+            g.rect(528.0 + k.to_f32() * 11.0, 342.0, 5.0, 7.0)
+        }
+        // Sheet music page on piano stand
+        g.color(b2d.hex(0xFFFFFF))
+        g.round_rect(548.0, 314.0, 30.0, 22.0, 3.0)
+        g.color(b2d.hex(0x8C7E96))
+        g.rect(552.0, 320.0, 22.0, 2.0)
+        g.rect(552.0, 326.0, 22.0, 2.0)
+        g.rect(552.0, 331.0, 18.0, 2.0)
+
+        // Science & Xylophone Table (X=654..744)
+        g.color(wood)
+        g.round_rect(654.0, 342.0, 90.0, 9.0, 4.0)
+        g.color(wood_d)
+        g.rect(662.0, 351.0, 7.0, 29.0)
+        g.rect(729.0, 351.0, 7.0, 29.0)
+        // Rainbow xylophone bars on table
+        let xylo_cols: [b2d.Color; 5] = [
+            b2d.hex(0xF28482), b2d.hex(0xFFD166), b2d.hex(0x84D2B8),
+            b2d.hex(0x89C4E1), b2d.hex(0xB89CE8),
+        ]
+        for xk in 0..5u32 {
+            g.color(xylo_cols[xk.to_u64()])
+            g.round_rect(664.0 + xk.to_f32() * 10.0, 331.0 + xk.to_f32() * 1.0, 8.0, 11.0 - xk.to_f32() * 0.8, 2.0)
+        }
+        // Colorful wooden blocks
+        g.color(b2d.hex(0xFFD166))
+        g.round_rect(720.0, 331.0, 11.0, 11.0, 2.0)
+        g.color(b2d.hex(0xF28482))
+        g.round_rect(724.0, 321.0, 9.0, 10.0, 2.0)
+
+        // Potted classroom plant (X=764)
+        g.color(b2d.hex(0xD98A6C))
+        g.round_rect(752.0, 352.0, 24.0, 28.0, 5.0)
+        g.color(lerp_color(b2d.hex(0x78C28D), tint, room_dim))
+        g.circle(764.0, 340.0, 14.0)
+        g.circle(755.0, 332.0, 10.0)
+        g.circle(773.0, 334.0, 10.0)
+
+        // --- DOWNSTAIRS LEFT: MAIN CLASSROOM ---
+        // Clickable Green Chalkboard! (X=96..258, Y=414..496)
+        g.color(wood_d)
+        g.round_rect(CHALK_X - 5.0, CHALK_Y - 5.0, CHALK_W + 10.0, CHALK_H + 10.0, 7.0)
+        g.color(lerp_color(b2d.hex(0x3B6E5C), tint, room_dim))
+        g.round_rect(CHALK_X, CHALK_Y, CHALK_W, CHALK_H, 4.0)
+        // Chalk ledge + chalk sticks
+        g.color(wood)
+        g.round_rect(CHALK_X - 6.0, CHALK_Y + CHALK_H + 2.0, CHALK_W + 12.0, 7.0, 3.0)
+        g.color(b2d.hex(0xFFFDF8))
+        g.round_rect(CHALK_X + 18.0, CHALK_Y + CHALK_H - 1.0, 16.0, 4.0, 2.0)
+        g.color(b2d.hex(0xFFE08C))
+        g.round_rect(CHALK_X + 40.0, CHALK_Y + CHALK_H - 1.0, 14.0, 4.0, 2.0)
+        // Cute crisp chalk writing: "ABC" and "1+2" + chalk star!
+        g.font_size(22.0)
+        g.color(b2d.hex(0xF6FBF8).with_alpha(0.92))
+        g.text("ABC", CHALK_X + 14.0, CHALK_Y + 10.0)
+        g.color(b2d.hex(0xFFF0B3).with_alpha(0.95))
+        g.text("1+2=?", CHALK_X + 14.0, CHALK_Y + 40.0)
+        draw_star(mut g, CHALK_X + CHALK_W - 26.0, CHALK_Y + 26.0, 11.0, b2d.hex(0xFFE08C))
+        draw_star(mut g, CHALK_X + CHALK_W - 44.0, CHALK_Y + 56.0, 7.0, b2d.hex(0xBCEAD5))
+
+        // Student wooden chair backrests (behind seated students at X=210, 282, 354)
+        let desk_xs: [f32; 3] = [210.0, 282.0, 354.0]
+        for dx in desk_xs {
+            g.color(wood_d)
+            g.round_rect(dx - 16.0, 516.0, 5.0, 56.0, 2.5)
+            g.round_rect(dx + 11.0, 516.0, 5.0, 56.0, 2.5)
+            g.color(wood)
+            g.round_rect(dx - 18.0, 514.0, 36.0, 10.0, 4.0)
+        }
+
+        // --- DOWNSTAIRS RIGHT: ART & LUNCH ROOM ---
+        // Cute pastel ceiling bunting flags!
+        let flag_cols: [b2d.Color; 4] = [b2d.hex(0xF28482), b2d.hex(0xFFD166), b2d.hex(0x84D2B8), b2d.hex(0xB89CE8)]
+        for fi in 0..8u32 {
+            let fx = 492.0 + fi.to_f32() * 36.0
+            g.color(lerp_color(flag_cols[(fi % 4).to_u64()], tint, room_dim))
+            g.triangle(fx, 396.0, fx + 26.0, 396.0, fx + 13.0, 416.0)
+        }
+
+        // Wooden Painting Easel (X=486..540, Y=474..572)
+        g.color(wood_d)
+        g.line_width(5.0)
+        g.line(513.0, 474.0, 492.0, 572.0)
+        g.line(513.0, 474.0, 534.0, 572.0)
+        g.line(513.0, 474.0, 513.0, 566.0)
+        // White canvas with cute painted rainbow & golden sun!
+        g.color(b2d.hex(0xFFFDF8))
+        g.round_rect(490.0, 480.0, 46.0, 50.0, 4.0)
+        g.color(b2d.hex(0xF28482))
+        g.line_width(3.5)
+        g.arc(513.0, 516.0, 15.0, 3.14, 6.28)
+        g.color(b2d.hex(0xFFD166))
+        g.arc(513.0, 516.0, 11.0, 3.14, 6.28)
+        g.color(b2d.hex(0x84D2B8))
+        g.arc(513.0, 516.0, 7.0, 3.14, 6.28)
+        g.color(b2d.hex(0xFFD85E))
+        g.circle(524.0, 491.0, 5.0)
+        // Paint tray & colorful paint jars
+        g.color(wood)
+        g.round_rect(486.0, 530.0, 54.0, 6.0, 3.0)
+        g.color(b2d.hex(0xF28482))
+        g.round_rect(492.0, 521.0, 8.0, 9.0, 2.0)
+        g.color(b2d.hex(0x89C4E1))
+        g.round_rect(504.0, 521.0, 8.0, 9.0, 2.0)
+        g.color(b2d.hex(0xFFD166))
+        g.round_rect(516.0, 521.0, 8.0, 9.0, 2.0)
+
+        // Lunchroom chair backrests (behind seated kids at X=646, 720)
+        let lunch_xs: [f32; 2] = [646.0, 720.0]
+        for lx in lunch_xs {
+            g.color(wood_d)
+            g.round_rect(lx - 17.0, 516.0, 5.0, 56.0, 2.5)
+            g.round_rect(lx + 12.0, 516.0, 5.0, 56.0, 2.5)
+            g.color(wood)
+            g.round_rect(lx - 19.0, 514.0, 38.0, 10.0, 4.0)
+        }
+    } else {
+        // Warm cozy schoolhouse ceiling lights at night
+        let lamp_s = 0.12 + nt * 0.36
+        g.blend(.Add)
+        g.color(b2d.hex(0xFFE5A0).with_alpha(lamp_s))
+        draw_light(mut g, glow, 236.0, 260.0, 84.0 + nt * 32.0)
+        draw_light(mut g, glow, 632.0, 260.0, 84.0 + nt * 32.0)
+        draw_light(mut g, glow, 236.0, 440.0, 88.0 + nt * 34.0)
+        draw_light(mut g, glow, 632.0, 440.0, 88.0 + nt * 34.0)
+        g.blend(.Alpha)
+    }
+}
+
+/// Foreground Schoolhouse furniture drawn OVER seated students/teachers (teacher desk, student desks, lunch table)!
+pub fn draw_school_front_props(mut g: b2d.Game, w: World, pal: HousePalette) needs { b2d.Host } {
+    let tint = b2d.hex(0x2B254A)
+    let room_dim = w.night_t * 0.28
+    let wood = lerp_color(pal.wood, tint, room_dim)
+    let wood_d = lerp_color(pal.wood_dark, tint, room_dim)
+
+    // Teacher's Desk (X=92..162, Y=536..572) with shiny red apple & mini blue-green globe!
+    g.color(wood_d)
+    g.round_rect(94.0, 540.0, 66.0, 32.0, 4.0)
+    g.color(wood)
+    g.round_rect(90.0, 534.0, 74.0, 9.0, 4.0)
+    // Shiny red apple on teacher's desk
+    g.color(b2d.hex(0xE85D68))
+    g.circle(110.0, 528.0, 6.0)
+    g.color(b2d.hex(0x78C082))
+    g.circle(112.0, 521.0, 2.8)
+    // Mini classroom globe
+    g.color(wood_d)
+    g.round_rect(136.0, 529.0, 14.0, 5.0, 2.0)
+    g.rect(142.0, 523.0, 3.0, 7.0)
+    g.color(b2d.hex(0x7EC8E3))
+    g.circle(143.0, 515.0, 9.5)
+    g.color(b2d.hex(0x7BC98F))
+    g.circle(140.0, 513.0, 4.0)
+    g.circle(147.0, 517.0, 3.5)
+
+    // 3 Wooden Student Desks (X=210, 282, 354) drawn cleanly over seated kids' laps!
+    let desk_xs: [f32; 3] = [210.0, 282.0, 354.0]
+    for dx in desk_xs {
+        g.color(wood_d)
+        g.rect(dx - 22.0, 544.0, 5.0, 28.0)
+        g.rect(dx + 17.0, 544.0, 5.0, 28.0)
+        g.color(lerp_color(pal.wood, tint, room_dim + 0.08))
+        g.round_rect(dx - 24.0, 543.0, 48.0, 12.0, 3.0)
+        g.color(wood)
+        g.round_rect(dx - 27.0, 536.0, 54.0, 9.0, 4.0)
+        // Open white notebook + tiny yellow pencil on each desk
+        g.color(b2d.hex(0xFFFDF8))
+        g.round_rect(dx - 12.0, 532.0, 20.0, 5.0, 2.0)
+        g.color(b2d.hex(0xFFD154))
+        g.round_rect(dx + 11.0, 533.0, 10.0, 3.0, 1.5)
+    }
+
+    // Cafeteria Lunch Table (X=610..754, Y=538..572) drawn over seated kids' laps with pastel trays & milk!
+    g.color(wood_d)
+    g.rect(622.0, 546.0, 8.0, 26.0)
+    g.rect(734.0, 546.0, 8.0, 26.0)
+    g.color(wood)
+    g.round_rect(610.0, 538.0, 144.0, 10.0, 4.0)
+    // Two pastel lunch trays + apples + tiny milk cartons
+    let tray_xs: [f32; 2] = [646.0, 720.0]
+    let tray_cols: [b2d.Color; 2] = [b2d.hex(0xF6A5A5), b2d.hex(0x9FD8CB)]
+    for i in 0..2u64 {
+        let tx = tray_xs[i]
+        g.color(tray_cols[i])
+        g.round_rect(tx - 20.0, 534.0, 40.0, 5.0, 2.5)
+        // Tiny milk carton
+        g.color(b2d.hex(0xFFFFFF))
+        g.round_rect(tx + 8.0, 522.0, 9.0, 12.0, 2.0)
+        g.color(b2d.hex(0x89C4E1))
+        g.rect(tx + 8.0, 525.0, 9.0, 4.0)
+        // Cute sandwich / apple
+        g.color(b2d.hex(0xF2B872))
+        g.round_rect(tx - 14.0, 528.0, 14.0, 6.0, 2.5)
+    }
+}

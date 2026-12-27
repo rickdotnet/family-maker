@@ -1,0 +1,335 @@
+/// Deterministic headless screenshot & preview clip presets via FAMILY_SCENE.
+namespace family_maker
+
+/// Global roster index of the k-th member of house h.
+fn gi(w: World, h: u32, k: u32) -> u64 {
+    let g = nth_in_house(w, h, k)
+    if g < 0 { return 0 }
+    g.to_u64()
+}
+
+fn set_person_at(mut w: World, idx: u64, sc: Scene, house: u32, sp: Spot, want: Want, happy: f32) {
+    if idx >= w.people.len() { return }
+    let (sx, sy, fl) = spot_pos(sp)
+    let p = w.people[idx]
+    p.loc = sc
+    if is_home_scene(sc) { p.loc_house = house % 4 }
+    p.in_bus = false
+    p.in_car = false
+    p.held = false
+    p.moving = false
+    p.spot = sp
+    p.x = sx
+    p.y = sy
+    p.floor = fl
+    p.want = want
+    p.happy_timer = happy
+    w.people[idx] = p
+}
+
+fn free_place_at(mut w: World, idx: u64, sc: Scene, house: u32, x: f32, y: f32, floor: u32) {
+    if idx >= w.people.len() { return }
+    let p = w.people[idx]
+    p.loc = sc
+    if is_home_scene(sc) { p.loc_house = house % 4 }
+    p.in_bus = false
+    p.in_car = false
+    p.held = false
+    p.moving = false
+    p.spot = .None
+    p.x = x
+    p.y = y
+    p.floor = floor
+    w.people[idx] = p
+}
+
+fn load_person_in_car(mut w: World, idx: u64) {
+    if idx >= w.people.len() { return }
+    let p = w.people[idx]
+    p.in_car = true
+    p.in_bus = false
+    p.held = false
+    p.moving = false
+    p.spot = .Car
+    p.want = .None
+    w.people[idx] = p
+}
+
+fn load_person_in_bus(mut w: World, idx: u64) {
+    if idx >= w.people.len() { return }
+    let p = w.people[idx]
+    p.in_bus = true
+    p.in_car = false
+    p.held = false
+    p.moving = false
+    p.spot = .Bus
+    p.want = .None
+    w.people[idx] = p
+}
+
+fn view_house(mut w: World, h: u32) {
+    w.active_house = h % 4
+    apply_house_style(mut w)
+    w.tray_house = w.active_house
+}
+
+/// Snapshot of every person's place, for the self-test.
+fn snapshot_places(w: World) -> str {
+    let s = ""
+    for p in w.people {
+        std.text.push_u64(mut s, scene_index(p.loc).to_u64())
+        s.push(":")
+        std.text.push_u64(mut s, p.loc_house.to_u64())
+        s.push(":")
+        std.text.push_u64(mut s, (p.x + 0.5).to_u32().to_u64())
+        s.push(",")
+    }
+    s
+}
+
+fn count_view(w: World, sc: Scene, house: u32) -> u32 {
+    let n: u32 = 0
+    for p in w.people {
+        if is_in_view(p, sc, house) { n += 1 }
+    }
+    n
+}
+
+/// Self-test only: finish whatever trip the car is on by stepping until parked,
+/// nudging the car forward manually because headless dt can be zero before the loop.
+fn test_finish_car(mut w: World, mut g: b2d.Game, sfx: Sfx) needs { b2d.Host } {
+    for f in 0..2000u32 {
+        let parked = match w.car.state { .Parked => true, _ => false }
+        if parked { break }
+        let driving_out = match w.car.state { .DrivingOut => true, _ => false }
+        if driving_out { w.car.x = 1400.0 } else { w.car.x = car_park_x_for(w.scene) + 1.0 }
+        step_world(mut w, mut g, sfx, false)
+    }
+}
+
+fn test_finish_bus_arrival(mut w: World, mut g: b2d.Game, sfx: Sfx) needs { b2d.Host } {
+    for f in 0..2000u32 {
+        let waiting = match w.bus.state { .Waiting => true, _ => false }
+        if waiting { break }
+        w.bus.x = 900.0
+        step_world(mut w, mut g, sfx, false)
+    }
+}
+
+/// Headless logic self-test: draws PASS/FAIL lines onto the frame.
+pub fn run_v5_selftest(mut w: World, mut g: b2d.Game, sfx: Sfx) needs { b2d.Host } {
+    let results: Vec<str> = Vec.with_capacity(16)
+
+    // Everyone starts at their own home.
+    let all_home = true
+    for p in w.people {
+        if !is_home_scene(p.loc) || p.loc_house != p.home_house { all_home = false }
+    }
+    results.push(if all_home && w.people.len() == 19 { "PASS fresh world: all 19 start at their own home" } else { "FAIL fresh world" })
+
+    // 1) Camera-only switching never moves anyone.
+    let before = snapshot_places(w)
+    switch_scene(mut w, .School, mut g, sfx)
+    let ok_school = scene_eq(w.scene, .School) && snapshot_places(w) == before && count_view(w, .School, 0) == 0
+    switch_scene(mut w, .Park, mut g, sfx)
+    let ok_park = scene_eq(w.scene, .Park) && snapshot_places(w) == before && count_view(w, .Park, 0) == 0
+    switch_scene(mut w, .Street, mut g, sfx)
+    let ok_street = scene_eq(w.scene, .Street) && snapshot_places(w) == before
+    enter_house(mut w, 1, mut g, sfx, false)
+    let ok_house1 = scene_eq(w.scene, .Home) && w.active_house == 1 && snapshot_places(w) == before && count_view(w, .Home, 1) == 5
+    switch_scene(mut w, .School, mut g, sfx) // from street? scene is home now; go school
+    switch_scene(mut w, .Park, mut g, sfx)   // school -> park directly (the reported bug)
+    let ok_direct = scene_eq(w.scene, .Park) && snapshot_places(w) == before
+    results.push(if ok_school && ok_park && ok_street && ok_house1 && ok_direct { "PASS camera-only switching keeps every location" } else { "FAIL camera switching moved someone" })
+
+    // 2) Car trip: House 0 -> House 1 playdate, riders only.
+    enter_house(mut w, 0, mut g, sfx, false)
+    let mia = gi(w, 0, 2)
+    let leo = gi(w, 0, 3)
+    load_person_in_car(mut w, mia)
+    load_person_in_car(mut w, leo)
+    start_car_trip_to(mut w, .Home, 1, mut g, sfx, false)
+    test_finish_car(mut w, mut g, sfx)
+    let mia_ok = is_in_view(w.people[mia], .Home, 1)
+    let leo_ok = is_in_view(w.people[leo], .Home, 1)
+    let cam_ok = is_home_scene(w.scene) && w.active_house == 1
+    let others_same = true
+    for i in 0..w.people.len() {
+        if i == mia || i == leo { continue }
+        let p = w.people[i]
+        if !is_home_scene(p.loc) || p.loc_house != p.home_house { others_same = false }
+    }
+    results.push(if mia_ok && leo_ok && cam_ok && others_same && count_view(w, .Home, 1) == 7 { "PASS car picker: only riders drove to House 2 (playdate)" } else { "FAIL car playdate" })
+
+    // 3) Car trip to Park.
+    let nora = gi(w, 1, 0)
+    load_person_in_car(mut w, nora)
+    load_person_in_car(mut w, mia)
+    start_car_trip_to(mut w, .Park, 0, mut g, sfx, false)
+    test_finish_car(mut w, mut g, sfx)
+    results.push(if is_park_scene(w.scene) && is_in_view(w.people[nora], .Park, 0) && is_in_view(w.people[mia], .Park, 0) && !is_in_view(w.people[leo], .Park, 0) && is_in_view(w.people[leo], .Home, 1) { "PASS car to Park moves only riders; Leo stays at House 2" } else { "FAIL car to park" })
+
+    // 4) Camera swap while car is parked with riders: riders unloaded where the car is, others untouched.
+    let ruby = gi(w, 1, 3)
+    load_person_in_car(mut w, ruby)
+    switch_scene(mut w, .School, mut g, sfx)
+    results.push(if is_school_scene(w.scene) && is_in_view(w.people[ruby], .Park, 0) && !w.people[ruby].in_car { "PASS camera swap with parked loaded car unloads rider at the car" } else { "FAIL parked car settle" })
+
+    // 5) Bus: House 1 -> School, riders only; camera swap mid-drive still delivers riders only.
+    enter_house(mut w, 1, mut g, sfx, false)
+    let owen = gi(w, 1, 2)
+    summon_bus(mut w, mut g, sfx)
+    test_finish_bus_arrival(mut w, mut g, sfx)
+    load_person_in_bus(mut w, owen)
+    start_bus_trip(mut w, mut g, sfx, false)
+    for f in 0..30u32 { step_world(mut w, mut g, sfx, false) }
+    switch_scene(mut w, .Park, mut g, sfx) // click away mid-drive
+    let jack = gi(w, 1, 1)
+    results.push(if is_in_view(w.people[owen], .School, 0) && is_in_view(w.people[jack], .Home, 1) && is_park_scene(w.scene) { "PASS bus mid-drive camera swap delivers only the rider to School" } else { "FAIL bus settle" })
+
+    // 6) Tray drag: bring Chloe (House 2) into the Park.
+    w.scene = .Park
+    let chloe = gi(w, 2, 1)
+    w.held_idx = chloe.to_i32()
+    w.held_from_tray = true
+    let cp = w.people[chloe]
+    cp.held = true
+    w.people[chloe] = cp
+    // emulate drop by placing directly through the same path the release uses
+    place_at_spot(mut w, chloe, .ParkBench1, mut g, sfx, false)
+    w.held_idx = -1
+    w.held_from_tray = false
+    results.push(if is_in_view(w.people[chloe], .Park, 0) && w.people[chloe].home_house == 2 { "PASS tray drop brings House 3's Chloe into the Park" } else { "FAIL tray drop" })
+
+    // 7) Bus waiting (not moving) with rider + camera swap: rider unloaded at bus's own place.
+    enter_house(mut w, 2, mut g, sfx, false)
+    let milo = gi(w, 2, 2)
+    summon_bus(mut w, mut g, sfx)
+    test_finish_bus_arrival(mut w, mut g, sfx)
+    load_person_in_bus(mut w, milo)
+    switch_scene(mut w, .Street, mut g, sfx)
+    results.push(if is_in_view(w.people[milo], .Home, 2) && !w.people[milo].in_bus { "PASS waiting bus rider unloaded at its own curb on camera swap" } else { "FAIL waiting bus settle" })
+
+    // 8) Save round-trip keeps locations.
+    let txt = state_text(mut w)
+    let snap = snapshot_places(w)
+    let w2 = World.new("selftest")
+    apply_save_text(mut w2, txt)
+    let same = snapshot_places(w2) == snap && w2.people.len() == w.people.len()
+    let w3 = World.new("selftest")
+    apply_save_text(mut w3, "FAMILY_MAKER_V4\nh0=0,0,1\n")
+    results.push(if same && w3.people.len() == 19 { "PASS v5 save round-trip keeps places; old v4 save ignored" } else { "FAIL save round-trip" })
+
+    w.selftest_lines = move results
+    w.scene = .Home
+}
+
+pub fn apply_scene(mut w: World, mode: str) {
+    if mode == "v5_selftest" {
+        w.scene = .Home
+        return
+    }
+    if mode == "v5_car_picker" {
+        view_house(mut w, 0)
+        w.scene = .Home
+        w.car.state = .Parked
+        w.car.x = CAR_PARK_X
+        load_person_in_car(mut w, gi(w, 0, 2))
+        load_person_in_car(mut w, gi(w, 0, 3))
+        load_person_in_car(mut w, gi(w, 0, 4))
+        w.car_picker_open = true
+        return
+    }
+    if mode == "v5_tray_open" {
+        w.scene = .Park
+        w.car.state = .Parked
+        // A few characters already playing at the park, brought there by car/tray.
+        set_person_at(mut w, gi(w, 0, 2), .Park, 0, .Picnic1, .None, 2.0)
+        set_person_at(mut w, gi(w, 0, 4), .Park, 0, .Picnic2, .None, 2.0)
+        set_person_at(mut w, gi(w, 1, 2), .Park, 0, .TreeSwing, .None, 2.2)
+        set_person_at(mut w, gi(w, 1, 4), .Park, 0, .ParkLawn, .None, 2.0)
+        set_person_at(mut w, gi(w, 2, 1), .Park, 0, .IceCream, .None, 2.2)
+        free_place_at(mut w, gi(w, 0, 6), .Park, 0, 1130.0, 548.0, 0)
+        w.tray_open = true
+        w.tray_t = 1.0
+        w.tray_house = 0
+        return
+    }
+    if mode == "v5_playdate" {
+        view_house(mut w, 1)
+        w.scene = .Home
+        // House 0 friends visiting House 1
+        set_person_at(mut w, gi(w, 0, 2), .Home, 1, .Kitchen3, .None, 2.0)
+        set_person_at(mut w, gi(w, 0, 4), .Home, 1, .Rug, .None, 2.0)
+        set_person_at(mut w, gi(w, 0, 3), .Home, 1, .Sofa, .None, 2.0)
+        set_person_at(mut w, gi(w, 1, 2), .Home, 1, .Kitchen2, .None, 2.0)
+        set_person_at(mut w, gi(w, 1, 3), .Home, 1, .Kitchen1, .None, 2.0)
+        spawn_burst(mut w, .Heart, 330.0, FLOOR1_Y - 84.0, 4, 0)
+        return
+    }
+    if mode == "v5_school" {
+        w.scene = .School
+        w.bus.state = .Away
+        w.car.state = .Parked
+        w.car.x = SCHOOL_CAR_X
+        set_person_at(mut w, gi(w, 0, 2), .School, 0, .Desk1, .None, 1.5)
+        set_person_at(mut w, gi(w, 0, 3), .School, 0, .Desk2, .None, 1.5)
+        set_person_at(mut w, gi(w, 0, 4), .School, 0, .Desk3, .None, 1.5)
+        set_person_at(mut w, gi(w, 1, 2), .School, 0, .Lunch1, .None, 2.2)
+        set_person_at(mut w, gi(w, 1, 3), .School, 0, .Lunch2, .None, 2.2)
+        set_person_at(mut w, gi(w, 2, 1), .School, 0, .Easel, .None, 1.5)
+        set_person_at(mut w, gi(w, 2, 2), .School, 0, .Beanbag1, .None, 1.5)
+        set_person_at(mut w, gi(w, 0, 0), .School, 0, .TeacherDesk, .None, 1.2)
+        return
+    }
+    if mode == "v5_neighborhood" {
+        w.scene = .Street
+        w.active_house = 0
+        w.hover_house = -1
+        return
+    }
+    if mode == "v5_preview" {
+        apply_scene(mut w, "v5_neighborhood")
+        return
+    }
+}
+
+/// 12-second v5 preview.
+pub fn step_v5_preview(mut w: World, mut g: b2d.Game, sfx: Sfx) needs { b2d.Host } {
+    let f = w.frame
+    if f == 50 { w.hover_house = 0 }
+    if f == 100 {
+        enter_house(mut w, 0, mut g, sfx, false)
+    }
+    if f == 150 {
+        load_person_in_car(mut w, gi(w, 0, 2))
+        load_person_in_car(mut w, gi(w, 0, 3))
+        load_person_in_car(mut w, gi(w, 0, 4))
+    }
+    if f == 185 {
+        w.car_picker_open = true
+        g.play(sfx.pop)
+    }
+    if f == 280 {
+        start_car_trip_to(mut w, .Home, 1, mut g, sfx, false)
+    }
+    if f == 420 {
+        // show tray at the playdate house
+        w.tray_open = true
+        w.tray_house = 1
+    }
+    if f == 500 {
+        w.tray_open = false
+        switch_scene(mut w, .Park, mut g, sfx)
+        // bring a few to park for the shot via tray-like placement
+        set_person_at(mut w, gi(w, 1, 2), .Park, 0, .Picnic1, .None, 2.0)
+        set_person_at(mut w, gi(w, 2, 1), .Park, 0, .IceCream, .None, 2.0)
+        set_person_at(mut w, gi(w, 1, 4), .Park, 0, .ParkLawn, .None, 2.0)
+        w.tray_open = true
+        w.tray_house = 2
+    }
+    if f == 620 {
+        w.tray_open = false
+        switch_scene(mut w, .Street, mut g, sfx)
+    }
+}

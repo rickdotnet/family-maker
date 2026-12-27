@@ -1,0 +1,74 @@
+/// Family Maker: entry point, auto-save/load, and main loop.
+namespace family_maker
+
+pub fn main() fails { b2d.Error } {
+    let scene_mode = provide { std.sys.Host } { std.os.env("FAMILY_SCENE") ?? "" }
+    provide { b2d.Host } {
+        let g = b2d.open(b2d.Setup {
+            title: "Family Maker"
+            width: 1280
+            height: 720
+            fit: .Scale { width: W, height: H }
+            filter: .Smooth
+            background: b2d.hex(0xCBEFFF)
+        })?
+        defer g.close()
+
+        let glow = make_glow(mut g)
+        let bloom = Bloom.new(mut g, W, H, 0.25)?
+        let sfx = make_sounds(mut g)
+
+        let world = World.new(scene_mode)
+        if scene_mode != "" {
+            apply_scene(mut world, scene_mode)
+        } else {
+            load_progress(mut world, mut g)?
+        }
+
+        let interactive = scene_mode == ""
+        if scene_mode == "v5_selftest" {
+            run_v5_selftest(mut world, mut g, sfx)
+        }
+
+        while g.next() {
+            if interactive {
+                handle_maker_input(mut world, mut g, sfx)
+                handle_math_input(mut world, mut g, sfx)
+                handle_world_input(mut world, mut g, sfx)
+            } else if scene_mode == "v5_preview" {
+                step_v5_preview(mut world, mut g, sfx)
+            }
+
+            step_world(mut world, mut g, sfx, interactive)
+            if interactive {
+                autosave(mut world, mut g)
+            }
+
+            // 1) Bloom pass: sunbeams, lamps, nightlight, stars, lit windows, street lamps, headlights, fireflies, lanterns
+            bloom.begin(mut g)
+            draw_world(mut g, world, glow, true)
+            bloom.finish(mut g)
+
+            // 2) Crisp world pass
+            g.clear(b2d.hex(0xCBEFFF))
+            draw_world(mut g, world, glow, false)
+
+            // 3) Soft additive storybook glow
+            bloom.show(mut g, 0.30 + world.night_t * 0.36)
+
+            // 4) Overlays (drawn crisp on top)
+            draw_maker_overlay(mut g, world)
+            draw_math_overlay(mut g, world)
+            if world.selftest_lines.len() > 0 {
+                g.color(b2d.hex(0xFFFFFF).with_alpha(0.92))
+                g.round_rect(40.0, 90.0, 1000.0, 40.0 + world.selftest_lines.len().to_f32() * 34.0, 16.0)
+                g.font_size(22.0)
+                for i in 0..world.selftest_lines.len() {
+                    let line = world.selftest_lines[i]
+                    g.color(if line.starts_with("PASS") { b2d.hex(0x2F7D4F) } else { b2d.hex(0xC0392B) })
+                    g.text(line, 64.0, 106.0 + i.to_f32() * 34.0)
+                }
+            }
+        }
+    }
+}
